@@ -281,9 +281,18 @@
       </div>
 
       <div id="tabContentPlayer">
-        <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:1rem;">
-          Ingresa con tu correo y contraseña para ver tu ficha, medallas y Stops asistidos.
+        <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:0.85rem;">
+          Ingresa con tu cuenta de Google o con tu correo y contraseña para ver tu ficha y medallas.
         </p>
+
+        <button class="btn-primary" style="width:100%; background:#fff; color:#09090b; padding:0.78rem; margin-bottom:0.95rem;" onclick="iniciarSesionJugadorGoogle()">
+          🔵 Continuar con Google (Jugador)
+        </button>
+
+        <div style="text-align:center; font-size:0.74rem; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.8rem; letter-spacing:1px;">
+          — O con correo y contraseña —
+        </div>
+
         <div class="input-group">
           <label>Correo Electrónico</label>
           <input type="email" id="loginPlayerEmail" placeholder="tu.correo@ejemplo.com" />
@@ -327,7 +336,7 @@
         <button class="btn-secondary" style="padding:0.35rem 0.7rem;" onclick="cerrarModalCrearPerfil247()">✕</button>
       </div>
 
-      <div style="font-size:0.8rem; color:#fde047; background:rgba(250,204,21,0.1); border:1px solid rgba(250,204,21,0.3); padding:0.6rem 0.75rem; border-radius:8px; margin-bottom:1rem;">
+      <div style="font-size:0.8rem; color:#fde047; background:rgba(250,204,21,0.1); border:1px solid rgba(250,204,21,0.3); padding:0.6rem 0.75rem; border-radius:8px; margin-bottom:0.9rem;">
         ℹ️ Este registro crea tu ficha oficial en <strong>Reyes de la Kncha</strong> (24/7). Cuando llegues a un evento, solo escaneas el <strong>QR del Stop</strong> para entrar a competir sin volver a llenar tus datos.
       </div>
 
@@ -355,19 +364,27 @@
 
       <div class="form-grid">
         <div class="input-group">
-          <label>Correo Electrónico*</label>
-          <input type="email" id="newProfEmail" placeholder="correo@ejemplo.com" />
-        </div>
-        <div class="input-group">
           <label>Teléfono / WhatsApp (Privado)</label>
           <input type="tel" id="newProfTelefono" placeholder="+56 9 ..." />
         </div>
+        <div class="input-group">
+          <label>Instagram / RRSS</label>
+          <input type="text" id="newProfRRSS" placeholder="@tu_instagram" />
+        </div>
+      </div>
+
+      <button class="btn-primary" style="width:100%; background:#fff; color:#09090b; font-size:0.95rem; padding:0.8rem; margin-bottom:0.85rem;" onclick="registrarPerfilComunidadGoogle()">
+        🔵 Crear Mi Ficha Rápido con Google
+      </button>
+
+      <div style="text-align:center; font-size:0.74rem; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.7rem; letter-spacing:1px;">
+        — O crea tu cuenta con correo y clave —
       </div>
 
       <div class="form-grid">
         <div class="input-group">
-          <label>Instagram / RRSS</label>
-          <input type="text" id="newProfRRSS" placeholder="@tu_instagram" />
+          <label>Correo Electrónico*</label>
+          <input type="email" id="newProfEmail" placeholder="correo@ejemplo.com" />
         </div>
         <div class="input-group">
           <label>Crea una Contraseña*</label>
@@ -375,8 +392,8 @@
         </div>
       </div>
 
-      <button class="btn-primary" style="width:100%; font-size:1rem; padding:0.85rem; margin-top:0.5rem;" onclick="registrarSoloPerfilComunidad()">
-        ✅ Crear Mi Ficha de Jugador
+      <button class="btn-primary" style="width:100%; font-size:1rem; padding:0.85rem; margin-top:0.35rem;" onclick="registrarSoloPerfilComunidad()">
+        ✅ Crear Mi Ficha con Correo
       </button>
     </div>
   </div>
@@ -421,6 +438,12 @@
 
         <div id="regModeNotice" style="font-size:0.8rem; color:#fde047; background:rgba(250,204,21,0.1); border:1px solid rgba(250,204,21,0.3); padding:0.55rem 0.75rem; border-radius:8px; margin-bottom:1rem;">
           ⭐ Al participar con tu perfil de comunidad acumulas asistencia para el <strong>Ranking de Chosens</strong> y medallas.
+        </div>
+
+        <div id="qrGoogleQuickAuthBox" style="margin-bottom:0.9rem;">
+          <button class="btn-primary" style="width:100%; background:#fff; color:#09090b; padding:0.72rem;" onclick="checkinConGoogleJugador()">
+            🔵 Vincular / Entrar con Google (Comunidad)
+          </button>
         </div>
 
         <div id="qrAlreadyLoggedBanner" class="hidden" style="background:rgba(255,255,255,0.06); padding:0.65rem 0.85rem; border-radius:8px; margin-bottom:0.9rem; font-size:0.84rem;">
