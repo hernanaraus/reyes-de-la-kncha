@@ -3,13 +3,14 @@
    ===================================================================== */
 
 const firebaseConfig = {
-  apiKey: "AIzaSyA5xR51q6U6wE_13L8jD3i7H6U9X9b_3W4",
+  apiKey: "AIzaSyCHiOwiYyUitWcoE9OUiAjVTbJf42woSPw",
   authDomain: "reyes-de-la-kncha.firebaseapp.com",
   databaseURL: "https://reyes-de-la-kncha-default-rtdb.firebaseio.com",
   projectId: "reyes-de-la-kncha",
   storageBucket: "reyes-de-la-kncha.firebasestorage.app",
-  messagingSenderId: "849897780799",
-  appId: "1:849897780799:web:3a94c51e5d3a70d002f36d"
+  messagingSenderId: "390235200096",
+  appId: "1:390235200096:web:87bb51078a3735b9c44105",
+  measurementId: "G-6VHKH2P0SH"
 };
 
 if (!firebase.apps.length) {
@@ -131,17 +132,14 @@ function getDisplayName(playerObj) {
   return 'Jugador Kncha';
 }
 
-// 1. Cualquier miembro de Staff (Scorer, Gestor Normal, Gestor Super, Super Admin)
 function isStaffRole(role) {
   return ['scorer', 'gestor', 'gestor_super', 'gestor_admin_users', 'super_admin'].includes(role);
 }
 
-// 2. Operación deportiva en cancha (Chosen, rescatar DQ, armar equipos, abrir/cerrar colas)
 function isGestorOrAdmin(role) {
   return ['gestor', 'gestor_super', 'gestor_admin_users', 'super_admin'].includes(role);
 }
 
-// 3. EXCLUSIVO Super Admin y Gestor con Super Poderes (Crear/Activar Stops, QR y Roles)
 function canConfigureStopsAndRoles(role) {
   return ['gestor_super', 'gestor_admin_users', 'super_admin'].includes(role);
 }
@@ -210,7 +208,7 @@ function crearEstructuraStopVacia() {
     recinto: '',
     fecha: '',
     hora: '15:00',
-    activo: false, // Inicia apagado hasta que SuperAdmin o GestorSuper lo active
+    activo: false,
     qrToken: '',
     chosen: {
       candidatos: [],
