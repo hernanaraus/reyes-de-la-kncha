@@ -358,7 +358,7 @@ function renderFormularioDatosParada() {
       <div class="panel-box" style="text-align:center;">
         <h3><span>📲 Afiche QR Check-in Presencial</span></h3>
         <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.85rem;">
-          Los jugadores escanean este QR en la cancha o ingresan el código de 4 dígitos para inscribirse.
+          Imprime este afiche y pégalo en la mesa de control o reja de la cancha para que los jugadores se registren y hagan check-in solos.
         </p>
 
         <div id="qrCodePreviewBox" style="background:#fff; padding:1rem; border-radius:12px; display:inline-block; margin-bottom:0.75rem;"></div>
@@ -367,6 +367,10 @@ function renderFormularioDatosParada() {
           CÓDIGO: ${st.qrToken || '----'}
         </div>
         <div style="font-size:0.75rem; color:var(--text-muted); word-break:break-all; margin-top:0.35rem;" id="qrDirectUrlLabel"></div>
+
+        <button class="btn-gold" style="width:100%; margin-top:1rem;" onclick="imprimirAficheCheckIn()">
+          🖨️ Imprimir Afiche con Instrucciones
+        </button>
       </div>
     </div>
   `;
@@ -399,6 +403,250 @@ function generarVistaPreviaQRStop() {
       colorLight: '#ffffff'
     });
   }
+}
+
+function imprimirAficheCheckIn() {
+  const st = currentStopCache;
+  const token = st.qrToken || '';
+  if (!token) {
+    alert('⚠️ Primero guarda y activa el Stop para generar su código QR.');
+    return;
+  }
+
+  const qrBox = document.getElementById('qrCodePreviewBox');
+  const canvas = qrBox ? qrBox.querySelector('canvas') : null;
+  const img = qrBox ? qrBox.querySelector('img') : null;
+  const qrDataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+
+  const baseUrl = window.location.origin + window.location.pathname;
+  const fullUrl = `${baseUrl}?qr=1&token=${encodeURIComponent(token)}`;
+  const stopTitulo = st.numeroStop || 'REYES DE LA KNCHA';
+  const lugar = [st.comuna, st.recinto].filter(Boolean).join(' • ') || 'Streetball Chile';
+  const fechaHora = [st.fecha, st.hora ? `${st.hora} hrs` : ''].filter(Boolean).join(' • ');
+
+  const printWin = window.open('', '_blank', 'width=850,height=1050');
+  if (!printWin) {
+    alert('⚠️ Tu navegador bloqueó la ventana emergente de impresión. Permite las ventanas emergentes e intenta nuevamente.');
+    return;
+  }
+
+  printWin.document.write(`
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+      <meta charset="UTF-8" />
+      <title>Afiche Check-in - ${stopTitulo}</title>
+      <link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@600;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+      <style>
+        @page { size: letter portrait; margin: 12mm; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+          font-family: 'Inter', sans-serif;
+          background: #ffffff;
+          color: #09090b;
+          display: flex;
+          justify-content: center;
+        }
+        .poster {
+          width: 100%;
+          max-width: 740px;
+          border: 5px solid #09090b;
+          border-radius: 18px;
+          padding: 24px 28px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+        .header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-bottom: 4px solid #ff4d00;
+          padding-bottom: 14px;
+          margin-bottom: 16px;
+        }
+        .header img { height: 72px; object-fit: contain; }
+        .header-center { text-align: center; flex: 1; padding: 0 12px; }
+        .tag {
+          display: inline-block;
+          background: #ff4d00;
+          color: #fff;
+          font-family: 'Oswald', sans-serif;
+          font-weight: 700;
+          font-size: 13px;
+          letter-spacing: 1.5px;
+          padding: 3px 12px;
+          text-transform: uppercase;
+          border-radius: 4px;
+        }
+        .title {
+          font-family: 'Anton', sans-serif;
+          font-size: 36px;
+          line-height: 1.05;
+          text-transform: uppercase;
+          margin-top: 6px;
+        }
+        .subtitle {
+          font-family: 'Oswald', sans-serif;
+          font-size: 16px;
+          color: #334155;
+          text-transform: uppercase;
+          margin-top: 3px;
+        }
+        .qr-section {
+          background: #09090b;
+          color: #ffffff;
+          border-radius: 16px;
+          padding: 20px;
+          text-align: center;
+          margin-bottom: 18px;
+        }
+        .qr-frame {
+          background: #ffffff;
+          padding: 14px;
+          border-radius: 14px;
+          display: inline-block;
+          margin: 10px 0;
+        }
+        .qr-frame img { width: 230px; height: 230px; display: block; }
+        .code-pill {
+          display: inline-block;
+          background: #ff4d00;
+          color: #000000;
+          font-family: 'Anton', sans-serif;
+          font-size: 34px;
+          letter-spacing: 5px;
+          padding: 6px 24px;
+          border-radius: 10px;
+          margin-top: 6px;
+        }
+        .url-text {
+          font-size: 12px;
+          color: #cbd5e1;
+          margin-top: 8px;
+          word-break: break-all;
+        }
+        .steps-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 14px;
+          margin-bottom: 16px;
+        }
+        .step-card {
+          border: 2px solid #09090b;
+          border-radius: 12px;
+          padding: 14px 16px;
+          background: #f8fafc;
+        }
+        .step-card h3 {
+          font-family: 'Anton', sans-serif;
+          font-size: 20px;
+          color: #ff4d00;
+          text-transform: uppercase;
+          margin-bottom: 8px;
+          letter-spacing: 0.5px;
+        }
+        .step-card ol {
+          padding-left: 18px;
+          font-size: 13.5px;
+          line-height: 1.45;
+          color: #0f172a;
+          font-weight: 600;
+        }
+        .step-card li { margin-bottom: 5px; }
+        .alert-strip {
+          background: #fef3c7;
+          border: 2px solid #f59e0b;
+          border-radius: 10px;
+          padding: 10px 14px;
+          font-size: 13px;
+          font-weight: 700;
+          text-align: center;
+          color: #78350f;
+          margin-bottom: 14px;
+        }
+        .footer {
+          border-top: 2px solid #e2e8f0;
+          padding-top: 10px;
+          display: flex;
+          justify-content: space-between;
+          font-family: 'Oswald', sans-serif;
+          font-size: 13px;
+          color: #475569;
+          text-transform: uppercase;
+        }
+        @media print {
+          body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+      </style>
+    </head>
+    <body>
+      <div class="poster">
+        <div class="header">
+          <img src="${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}logo-reyes.png" alt="Reyes de la Kncha" onerror="this.style.display='none'" />
+          <div class="header-center">
+            <span class="tag">Check-in Oficial en Cancha</span>
+            <div class="title">${stopTitulo}</div>
+            <div class="subtitle">${lugar} ${fechaHora ? '• ' + fechaHora : ''}</div>
+          </div>
+          <img src="${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}logo-tiempofuera.png" alt="Tiempo Fuera" onerror="this.style.display='none'" />
+        </div>
+
+        <div class="qr-section">
+          <div style="font-family:'Oswald',sans-serif; font-size:20px; letter-spacing:1.5px; text-transform:uppercase; color:#facc15;">
+            📲 ESCANEA EL QR CON LA CÁMARA DE TU CELULAR
+          </div>
+          <div class="qr-frame">
+            ${qrDataUrl ? `<img src="${qrDataUrl}" alt="QR Check-in" />` : `<div style="padding:40px;color:#000;font-weight:800;">${fullUrl}</div>`}
+          </div>
+          <div style="font-size:13px; text-transform:uppercase; letter-spacing:1px; color:#e2e8f0;">
+            ¿No te funciona la cámara? Entra a <strong>reyes.tiempofuera.cl</strong> e ingresa el código:
+          </div>
+          <div class="code-pill">${token}</div>
+          <div class="url-text">${fullUrl}</div>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <h3>1. Si es tu primera vez (Registro)</h3>
+            <ol>
+              <li>Escanea el QR o entra a <strong>reyes.tiempofuera.cl</strong>.</li>
+              <li>Toca <strong>"Soy Jugador"</strong> e inicia sesión con tu cuenta <strong>Google</strong>.</li>
+              <li>Completa tu <strong>Nombre, Apodo, Edad y Comuna</strong> (solo se hace una vez).</li>
+              <li>Elige tus categorías y confirma tu inscripción.</li>
+            </ol>
+          </div>
+
+          <div class="step-card">
+            <h3>2. Si ya tienes cuenta (Check-in)</h3>
+            <ol>
+              <li>Escanea el <strong>código QR de este afiche</strong> (o escribe el código <strong>${token}</strong>).</li>
+              <li>Inicia sesión con tu cuenta Google registrada.</li>
+              <li>Selecciona las categorías que jugarás hoy (Triples, 1v1, 3v3 o 5v5).</li>
+              <li>¡Listo! Ya apareces en la cola oficial de partidos.</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="alert-strip">
+          ⚡ IMPORTANTE: Para 3v3 y 5v5, el capitán crea el equipo y sus compañeros se unen con el código de equipo en la misma app.
+        </div>
+
+        <div class="footer">
+          <span>De la pantalla a la kncha • Streetball Chile</span>
+          <span>Producción Oficial: Tiempo Fuera (@tiempofuera_cl)</span>
+        </div>
+      </div>
+
+      <script>
+        window.onload = function() {
+          setTimeout(function() { window.print(); }, 450);
+        };
+      </script>
+    </body>
+    </html>
+  `);
+  printWin.document.close();
 }
 
 function renderFormularioParametrosCategoria() {
