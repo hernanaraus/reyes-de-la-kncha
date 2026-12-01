@@ -1,5 +1,5 @@
 /* =====================================================================
-   APP PUBLIC — PORTAL, REGISTRO 24/7 Y CHECK-IN QR EN STOP ACTIVO
+   APP PUBLIC — PORTAL, REGISTRO 24/7 (GOOGLE/CORREO) Y CHECK-IN QR
    ===================================================================== */
 
 let publicPlayersCache = {};
@@ -178,7 +178,6 @@ function renderSiguienteParadaYCalendario() {
   document.getElementById('nextStopTime').textContent = `⏰ Hora: ${hora} hrs`;
   document.getElementById('qrModalStopTitle').textContent = `CHECK-IN: ${numStop}`;
 
-  // Habilitar o bloquear botones de inscripción al Stop según si hay Stop Activo
   const btnHero = document.getElementById('btnHeroCheckinStop');
   const btnProf = document.getElementById('btnProfileCheckinStop');
   if (btnHero) {
@@ -193,7 +192,6 @@ function renderSiguienteParadaYCalendario() {
     btnProf.textContent = esActivo ? '📲 Check-in en Cancha (QR)' : '🔒 Sin Stop Activo';
   }
 
-  // Calendario anual
   const calBody = document.getElementById('publicCalendarBody');
   const calendarioAnual = Object.values(publicPortalCache.calendario || {})
     .filter(ev => Number(ev.anio || currentYear) === currentYear)
@@ -336,6 +334,69 @@ function cambiarTabAcceso(tab) {
   document.getElementById('tabContentStaff').classList.toggle('hidden', isPlayer);
 }
 
+async function asegurarFichaJugadorGoogle(user, extraData = {}) {
+  const uid = user.uid;
+  const email = (user.email || '').toLowerCase();
+  const googleName = (user.displayName || '').trim();
+
+  const pubSnap = await REFS.JUGADORES_PUBLIC.child(uid).once('value');
+  const privSnap = await REFS.JUGADORES_PRIV.child(uid).once('value');
+  const pub = pubSnap.val() || {};
+  const priv = privSnap.val() || {};
+
+  const apodoFinal = extraData.apodo || pub.apodo || '';
+  const nombreFinal = extraData.nombre || priv.nombre || pub.nombre || googleName || 'Jugador';
+  const comunaFinal = extraData.comuna || pub.comuna || '';
+  const edadFinal = extraData.edad || priv.edad || pub.edad || 18;
+  const telefonoFinal = extraData.telefono || priv.telefono || '';
+  const rrssFinal = extraData.rrss || priv.rrss || '';
+
+  await REFS.JUGADORES_PUBLIC.child(uid).update({
+    uid,
+    apodo: apodoFinal,
+    nombre: apodoFinal ? '' : nombreFinal,
+    comuna: comunaFinal,
+    edad: edadFinal,
+    esComunidad: true,
+    esChosen: pub.esChosen || false,
+    esInvitadoEspecial: pub.esInvitadoEspecial || false,
+    stopsAsistidos: pub.stopsAsistidos || [],
+    medallas: pub.medallas || []
+  });
+
+  await REFS.JUGADORES_PRIV.child(uid).update({
+    uid,
+    nombre: nombreFinal,
+    correo: email,
+    telefono: telefonoFinal,
+    edad: edadFinal,
+    rrss: rrssFinal,
+    actualizado: new Date().toISOString()
+  });
+}
+
+async function iniciarSesionJugadorGoogle() {
+  const errBox = document.getElementById('modalAccesoError');
+  try {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    const res = await auth.signInWithPopup(provider);
+    const role = await resolverRolUsuario(res.user);
+
+    if (isStaffRole(role)) {
+      cerrarModalAcceso();
+      irAMesaControl();
+      return;
+    }
+
+    await asegurarFichaJugadorGoogle(res.user);
+    cerrarModalAcceso();
+    abrirVistaPerfilJugador();
+  } catch (e) {
+    errBox.textContent = `❌ Error al ingresar con Google: ${e.message}`;
+    errBox.classList.remove('hidden');
+  }
+}
+
 async function iniciarSesionJugador() {
   const email = document.getElementById('loginPlayerEmail').value.trim();
   const pass = document.getElementById('loginPlayerPass').value;
@@ -409,6 +470,26 @@ function abrirModalCrearPerfil247() {
 
 function cerrarModalCrearPerfil247() {
   document.getElementById('modalCrearPerfil247').classList.add('hidden');
+}
+
+async function registrarPerfilComunidadGoogle() {
+  const apodo = document.getElementById('newProfApodo').value.trim();
+  const nombre = document.getElementById('newProfNombre').value.trim();
+  const comuna = document.getElementById('newProfComuna').value.trim();
+  const edad = parseInt(document.getElementById('newProfEdad').value, 10) || 18;
+  const telefono = document.getElementById('newProfTelefono').value.trim();
+  const rrss = document.getElementById('newProfRRSS').value.trim();
+
+  try {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    const res = await auth.signInWithPopup(provider);
+    await asegurarFichaJugadorGoogle(res.user, { apodo, nombre, comuna, edad, telefono, rrss });
+    cerrarModalCrearPerfil247();
+    abrirVistaPerfilJugador();
+    alert('🏅 ¡Ficha de comunidad creada con Google! Revisa y completa tu Apodo o Comuna si lo deseas.');
+  } catch (err) {
+    alert(`⚠️ No se pudo conectar con Google: ${err.message}`);
+  }
 }
 
 async function registrarSoloPerfilComunidad() {
@@ -610,6 +691,39 @@ function actualizarDisponibilidadCuposModal() {
   toggleOpcionesEquipoQR();
 }
 
+function rellenarCamposCheckinConUsuario(user) {
+  REFS.JUGADORES_PUBLIC.child(user.uid).once('value').then(snap => {
+    const pub = snap.val() || {};
+    document.getElementById('regApodo').value = pub.apodo || '';
+    document.getElementById('regComuna').value = pub.comuna || '';
+    document.getElementById('qrLoggedPlayerLabel').textContent = `${getDisplayName(pub)} (${pub.comuna || 'Comunidad'})`;
+    document.getElementById('qrAlreadyLoggedBanner').classList.remove('hidden');
+  });
+  REFS.JUGADORES_PRIV.child(user.uid).once('value').then(snap => {
+    const priv = snap.val() || {};
+    document.getElementById('regNombre').value = priv.nombre || user.displayName || '';
+    document.getElementById('regEdad').value = priv.edad || '';
+    document.getElementById('regEmail').value = priv.correo || user.email || '';
+    document.getElementById('regTelefono').value = priv.telefono || '';
+    document.getElementById('regRRSS').value = priv.rrss || '';
+    document.getElementById('groupRegPassword').classList.add('hidden');
+  });
+  const gBox = document.getElementById('qrGoogleQuickAuthBox');
+  if (gBox) gBox.classList.add('hidden');
+}
+
+async function checkinConGoogleJugador() {
+  try {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    const res = await auth.signInWithPopup(provider);
+    await asegurarFichaJugadorGoogle(res.user);
+    cambiarModoRegistro('comunidad');
+    rellenarCamposCheckinConUsuario(res.user);
+  } catch (err) {
+    alert(`⚠️ No se pudo vincular con Google: ${err.message}`);
+  }
+}
+
 function abrirModalInscripcionQR() {
   if (!hayStopActivoEnCancha()) {
     alert('⏳ En este momento no hay un Stop activo en cancha.\nPuedes crear tu Perfil de Comunidad 24/7 y validar tu asistencia cuando llegues al próximo evento.');
@@ -639,25 +753,12 @@ function abrirModalInscripcionQR() {
   document.getElementById('modalInscripcionQR').classList.remove('hidden');
 
   if (currentUser && currentUserRole === 'player') {
-    REFS.JUGADORES_PUBLIC.child(currentUser.uid).once('value').then(snap => {
-      const pub = snap.val() || {};
-      document.getElementById('regApodo').value = pub.apodo || '';
-      document.getElementById('regComuna').value = pub.comuna || '';
-      document.getElementById('qrLoggedPlayerLabel').textContent = `${getDisplayName(pub)} (${pub.comuna || 'Comunidad'})`;
-      document.getElementById('qrAlreadyLoggedBanner').classList.remove('hidden');
-    });
-    REFS.JUGADORES_PRIV.child(currentUser.uid).once('value').then(snap => {
-      const priv = snap.val() || {};
-      document.getElementById('regNombre').value = priv.nombre || '';
-      document.getElementById('regEdad').value = priv.edad || '';
-      document.getElementById('regEmail').value = priv.correo || currentUser.email || '';
-      document.getElementById('regTelefono').value = priv.telefono || '';
-      document.getElementById('regRRSS').value = priv.rrss || '';
-      document.getElementById('groupRegPassword').classList.add('hidden');
-    });
+    rellenarCamposCheckinConUsuario(currentUser);
   } else {
     document.getElementById('qrAlreadyLoggedBanner').classList.add('hidden');
     document.getElementById('groupRegPassword').classList.remove('hidden');
+    const gBox = document.getElementById('qrGoogleQuickAuthBox');
+    if (gBox) gBox.classList.remove('hidden');
   }
 }
 
@@ -685,6 +786,8 @@ function cambiarModoRegistro(modo) {
   document.getElementById('regModeExpressBtn').classList.toggle('active', !esComunidad);
   document.getElementById('regComunidadFields').classList.toggle('hidden', !esComunidad);
   document.getElementById('groupRegNombre').classList.toggle('hidden', !esComunidad);
+  const gBox = document.getElementById('qrGoogleQuickAuthBox');
+  if (gBox) gBox.classList.toggle('hidden', !esComunidad || Boolean(currentUser));
   document.getElementById('regModeNotice').innerHTML = esComunidad
     ? '⭐ Al participar con tu perfil de comunidad acumulas asistencia para el <strong>Ranking de Chosens</strong> y medallas.'
     : '⚠️ <strong>Modo Express (Solo Apodo):</strong> Participas en este Stop puntual, pero <strong>no eres elegible</strong> para El Chosen ni Invitado Especial.';
@@ -771,7 +874,7 @@ async function procesarInscripcionUnificada() {
 
   if (registroModoActual === 'comunidad') {
     if (!email && !currentUser) {
-      alert('⚠️ Para pertenecer a la comunidad debes ingresar tu correo electrónico.');
+      alert('⚠️ Para pertenecer a la comunidad debes ingresar tu correo o vincular con Google.');
       return;
     }
 
@@ -786,7 +889,7 @@ async function procesarInscripcionUnificada() {
         const cred = await auth.createUserWithEmailAndPassword(email, password);
         playerId = cred.user.uid;
       } catch (err) {
-        alert(`⚠️ No se pudo crear la cuenta (${err.message}). Si ya tienes cuenta, inicia sesión desde "Acceso de Reyes / Mi Perfil".`);
+        alert(`⚠️ No se pudo crear la cuenta (${err.message}). Si ya tienes cuenta, inicia sesión con Google o desde "Acceso de Reyes / Mi Perfil".`);
         return;
       }
     }
@@ -808,7 +911,7 @@ async function procesarInscripcionUnificada() {
     await REFS.JUGADORES_PRIV.child(playerId).update({
       uid: playerId,
       nombre,
-      correo: email,
+      correo: email || (currentUser && currentUser.email) || '',
       telefono,
       edad,
       rrss
