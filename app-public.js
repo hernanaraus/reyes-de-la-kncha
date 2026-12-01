@@ -1,15 +1,18 @@
 /* =====================================================================
-   APP PUBLIC — PORTAL DE BIENVENIDA, PERFIL JUGADOR E INSCRIPCIÓN QR
+   APP PUBLIC — PORTAL, REGISTRO 24/7 Y CHECK-IN QR EN STOP ACTIVO
    ===================================================================== */
 
 let publicPlayersCache = {};
 let archivedStopsCache = {};
 let currentStopCache = crearEstructuraStopVacia();
 let publicPortalCache = {};
-let registroModoActual = 'comunidad'; // 'comunidad' | 'express'
+let registroModoActual = 'comunidad';
+let qrCheckinValidado = false;
 
-const IS_TV_MODE = new URLSearchParams(window.location.search).get('tv') === '1';
-const IS_QR_MODE = new URLSearchParams(window.location.search).get('qr') === '1';
+const URL_PARAMS = new URLSearchParams(window.location.search);
+const IS_TV_MODE = URL_PARAMS.get('tv') === '1';
+const IS_QR_MODE = URL_PARAMS.get('qr') === '1';
+const URL_QR_TOKEN = (URL_PARAMS.get('token') || '').trim().toUpperCase();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -39,7 +42,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   if (IS_QR_MODE) {
-    setTimeout(() => abrirModalInscripcionQR(), 450);
+    setTimeout(() => abrirModalInscripcionQR(), 550);
   }
 });
 
@@ -59,8 +62,14 @@ function actualizarHeaderPorSesion(role) {
     btnLogout.classList.remove('hidden');
     staffNav.classList.add('hidden');
   } else {
-    const labelRol = role === 'super_admin' ? 'Admin' : (role.startsWith('gestor') ? 'Gestor' : 'Scorer');
-    btnAcceso.innerHTML = `🎛️ Panel ${labelRol}`;
+    const labels = {
+      super_admin: 'Super Admin',
+      gestor_super: 'Gestor Super',
+      gestor_admin_users: 'Gestor Super',
+      gestor: 'Gestor',
+      scorer: 'Scorer'
+    };
+    btnAcceso.innerHTML = `🎛️ Panel ${labels[role] || 'Staff'}`;
     btnAcceso.onclick = () => irAMesaControl();
     btnLogout.classList.remove('hidden');
     staffNav.classList.remove('hidden');
@@ -103,8 +112,13 @@ function suscribirDatosPublicos() {
 
   REFS.STOP_ACTUAL.on('value', (snap) => {
     currentStopCache = snap.val() || crearEstructuraStopVacia();
+    verificarTokenStopEnSesion();
     renderSiguienteParadaYCalendario();
     poblarSelectsEquiposQR();
+    actualizarDisponibilidadCuposModal();
+    if (isStaffRole(currentUserRole) && typeof renderTarjetasCompetenciasStaff === 'function') {
+      renderTarjetasCompetenciasStaff();
+    }
   });
 
   REFS.JUGADORES_PUBLIC.on('value', (snap) => {
@@ -120,27 +134,66 @@ function suscribirDatosPublicos() {
   });
 }
 
+function hayStopActivoEnCancha() {
+  return Boolean(currentStopCache && currentStopCache.activo === true && currentStopCache.numeroStop);
+}
+
+function verificarTokenStopEnSesion() {
+  if (!hayStopActivoEnCancha()) {
+    qrCheckinValidado = false;
+    return;
+  }
+  const expectedToken = String(currentStopCache.qrToken || '').toUpperCase();
+  const savedToken = sessionStorage.getItem(`rk_qr_${currentStopCache.id}`) || '';
+  if (expectedToken && (URL_QR_TOKEN === expectedToken || savedToken === expectedToken)) {
+    qrCheckinValidado = true;
+    sessionStorage.setItem(`rk_qr_${currentStopCache.id}`, expectedToken);
+  }
+}
+
 function renderSiguienteParadaYCalendario() {
   const currentYear = new Date().getFullYear();
   document.getElementById('heroYearLabel').textContent = currentYear;
   document.getElementById('calendarYearTitle').textContent = currentYear;
 
-  const next = publicPortalCache.siguienteParada || {};
   const stopActivo = currentStopCache;
+  const esActivo = hayStopActivoEnCancha();
+  const next = publicPortalCache.siguienteParada || {};
 
-  const numStop = next.numeroStop || stopActivo.numeroStop || 'PRÓXIMO STOP POR CONFIRMAR';
-  const comuna = next.comuna || stopActivo.comuna || 'Comuna y Cancha por definir';
-  const recinto = next.recinto || stopActivo.recinto || '';
-  const fecha = next.fecha || stopActivo.fecha || 'Por definir';
-  const hora = next.hora || stopActivo.hora || '--:--';
+  const numStop = esActivo ? stopActivo.numeroStop : (next.numeroStop || 'SIN STOP ACTIVO EN CANCHA');
+  const comuna = esActivo ? stopActivo.comuna : (next.comuna || 'Próxima comuna por confirmar');
+  const recinto = esActivo ? stopActivo.recinto : (next.recinto || '');
+  const fecha = esActivo ? stopActivo.fecha : (next.fecha || 'Por definir');
+  const hora = esActivo ? stopActivo.hora : (next.hora || '--:--');
+
+  const statusTag = document.getElementById('nextStopStatusTag');
+  if (statusTag) {
+    statusTag.textContent = esActivo ? '🟢 STOP ACTIVO EN CANCHA AHORA' : '⏳ PRÓXIMA PARADA (CHECK-IN CERRADO)';
+    statusTag.style.background = esActivo ? '#16a34a' : 'var(--orange-main)';
+  }
 
   document.getElementById('nextStopTitle').textContent = numStop;
   document.getElementById('nextStopComuna').textContent = `📍 ${comuna}${recinto ? ' — ' + recinto : ''}`;
   document.getElementById('nextStopDate').textContent = `📅 Fecha: ${fecha}`;
   document.getElementById('nextStopTime').textContent = `⏰ Hora: ${hora} hrs`;
-  document.getElementById('qrModalStopTitle').textContent = `INSCRIPCIÓN: ${numStop}`;
+  document.getElementById('qrModalStopTitle').textContent = `CHECK-IN: ${numStop}`;
 
-  // Calendario anual (resetea automáticamente por año en curso)
+  // Habilitar o bloquear botones de inscripción al Stop según si hay Stop Activo
+  const btnHero = document.getElementById('btnHeroCheckinStop');
+  const btnProf = document.getElementById('btnProfileCheckinStop');
+  if (btnHero) {
+    btnHero.disabled = !esActivo;
+    btnHero.style.opacity = esActivo ? '1' : '0.45';
+    btnHero.style.cursor = esActivo ? 'pointer' : 'not-allowed';
+    btnHero.textContent = esActivo ? '📲 Check-in en Cancha (QR)' : '🔒 Sin Stop Activo (Solo Perfil 24/7)';
+  }
+  if (btnProf) {
+    btnProf.disabled = !esActivo;
+    btnProf.style.opacity = esActivo ? '1' : '0.45';
+    btnProf.textContent = esActivo ? '📲 Check-in en Cancha (QR)' : '🔒 Sin Stop Activo';
+  }
+
+  // Calendario anual
   const calBody = document.getElementById('publicCalendarBody');
   const calendarioAnual = Object.values(publicPortalCache.calendario || {})
     .filter(ev => Number(ev.anio || currentYear) === currentYear)
@@ -345,6 +398,73 @@ function cerrarSesionGlobal() {
   auth.signOut().then(() => navegarPortalPublico());
 }
 
+/* ================= CREAR PERFIL COMUNIDAD 24/7 (SIN STOP ACTIVO) ================= */
+function abrirModalCrearPerfil247() {
+  if (currentUser && currentUserRole === 'player') {
+    abrirVistaPerfilJugador();
+    return;
+  }
+  document.getElementById('modalCrearPerfil247').classList.remove('hidden');
+}
+
+function cerrarModalCrearPerfil247() {
+  document.getElementById('modalCrearPerfil247').classList.add('hidden');
+}
+
+async function registrarSoloPerfilComunidad() {
+  const apodo = document.getElementById('newProfApodo').value.trim();
+  const nombre = document.getElementById('newProfNombre').value.trim();
+  const comuna = document.getElementById('newProfComuna').value.trim();
+  const edad = parseInt(document.getElementById('newProfEdad').value, 10) || 18;
+  const email = document.getElementById('newProfEmail').value.trim().toLowerCase();
+  const telefono = document.getElementById('newProfTelefono').value.trim();
+  const rrss = document.getElementById('newProfRRSS').value.trim();
+  const password = document.getElementById('newProfPassword').value;
+
+  if (!apodo && !nombre) {
+    alert('⚠️ Ingresa tu Apodo o tu Nombre.');
+    return;
+  }
+  if (!email || !password || password.length < 6) {
+    alert('⚠️ Ingresa un correo válido y una contraseña de al menos 6 caracteres.');
+    return;
+  }
+
+  try {
+    const cred = await auth.createUserWithEmailAndPassword(email, password);
+    const uid = cred.user.uid;
+
+    await REFS.JUGADORES_PUBLIC.child(uid).set({
+      uid,
+      apodo,
+      nombre: apodo ? '' : nombre,
+      comuna,
+      edad,
+      esComunidad: true,
+      esChosen: false,
+      esInvitadoEspecial: false,
+      stopsAsistidos: [],
+      medallas: []
+    });
+
+    await REFS.JUGADORES_PRIV.child(uid).set({
+      uid,
+      nombre,
+      correo: email,
+      telefono,
+      edad,
+      rrss,
+      creado: new Date().toISOString()
+    });
+
+    cerrarModalCrearPerfil247();
+    abrirVistaPerfilJugador();
+    alert('🏅 ¡Bienvenido a la comunidad de Reyes de la Kncha! Tu perfil quedó creado. Cuando llegues a un Stop, solo escanea el QR en la cancha para competir.');
+  } catch (err) {
+    alert(`⚠️ No se pudo crear el perfil: ${err.message}`);
+  }
+}
+
 /* ================= PERFIL DEL JUGADOR (COMUNIDAD) ================= */
 async function cargarFichaJugadorLogueado(uid) {
   const pubSnap = await REFS.JUGADORES_PUBLIC.child(uid).once('value');
@@ -398,7 +518,7 @@ async function guardarCambiosPerfilJugador() {
   await REFS.JUGADORES_PUBLIC.child(uid).update({
     uid,
     apodo,
-    nombre: apodo ? '' : nombre, // Solo expone nombre públicamente si no tiene apodo
+    nombre: apodo ? '' : nombre,
     comuna
   });
 
@@ -425,22 +545,106 @@ async function enviarCorreoValidacionYClave() {
   }
 }
 
-/* ================= INSCRIPCIÓN UNIFICADA (WEB Y QR DE CANCHA) ================= */
+/* ================= CHECK-IN PRESENCIAL EN STOP ACTIVO (VALIDACIÓN QR) ================= */
+function obtenerEstadoCupoCategoria(catKey) {
+  const base = CAT_CONFIG[catKey];
+  const catNode = currentStopCache.categorias?.[catKey] || {};
+  const cfg = catNode.config || {};
+  const cupoMax = cfg.cupoMax || base.cupoDefault || 32;
+  const inscritos = catNode.inscritos || [];
+  const inscritosCount = inscritos.length;
+  const cerradaManual = cfg.inscripcionesAbiertas === false || cfg.colaCerrada === true || catNode.enFinalTriples === true;
+  const llena = inscritosCount >= cupoMax;
+
+  return {
+    cupoMax,
+    inscritosCount,
+    unidad: base.unidadCupo,
+    cerrada: cerradaManual || llena,
+    llena,
+    cerradaManual
+  };
+}
+
+function actualizarDisponibilidadCuposModal() {
+  const mapIds = {
+    triples_infantil: 'chkCatTriplesInf',
+    triples_tc: 'chkCatTriplesTC',
+    '1v1': 'chkCat1v1',
+    '3v3': 'chkCat3v3',
+    '5v5': 'chkCat5v5'
+  };
+
+  Object.entries(mapIds).forEach(([catKey, chkId]) => {
+    const chk = document.getElementById(chkId);
+    if (!chk) return;
+    const pill = chk.closest('.check-pill');
+    const st = obtenerEstadoCupoCategoria(catKey);
+    const baseName = CAT_CONFIG[catKey].corto;
+
+    const bloquearCheckbox = (catKey === '3v3' || catKey === '5v5')
+      ? st.cerradaManual
+      : st.cerrada;
+
+    chk.disabled = bloquearCheckbox;
+    if (bloquearCheckbox) chk.checked = false;
+    if (pill) pill.classList.toggle('full-disabled', bloquearCheckbox);
+
+    const etiquetaCupo = st.cerradaManual
+      ? '🔒 CERRADO'
+      : (st.llena
+          ? (catKey === '3v3' || catKey === '5v5' ? 'Solo refuerzos' : '🔒 LLENO')
+          : `${st.inscritosCount}/${st.cupoMax}`);
+
+    if (pill) {
+      pill.innerHTML = `
+        <span style="display:flex; align-items:center; gap:0.45rem;">
+          <input type="checkbox" id="${chkId}" value="${catKey}" ${chk.checked ? 'checked' : ''} ${bloquearCheckbox ? 'disabled' : ''} ${catKey === '3v3' || catKey === '5v5' ? 'onchange="toggleOpcionesEquipoQR()"' : ''} />
+          ${baseName}
+        </span>
+        <span style="font-size:0.72rem; color:${bloquearCheckbox ? '#f87171' : 'var(--orange-main)'};">${etiquetaCupo}</span>
+      `;
+    }
+  });
+
+  toggleOpcionesEquipoQR();
+}
+
 function abrirModalInscripcionQR() {
+  if (!hayStopActivoEnCancha()) {
+    alert('⏳ En este momento no hay un Stop activo en cancha.\nPuedes crear tu Perfil de Comunidad 24/7 y validar tu asistencia cuando llegues al próximo evento.');
+    return;
+  }
+
+  verificarTokenStopEnSesion();
+  ['chkCatTriplesInf', 'chkCatTriplesTC', 'chkCat1v1', 'chkCat3v3', 'chkCat5v5'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.checked = false;
+  });
+
   poblarSelectsEquiposQR();
+  actualizarDisponibilidadCuposModal();
+
+  const gateBox = document.getElementById('qrValidationGateBox');
+  const formBody = document.getElementById('qrValidatedFormBody');
+
+  if (qrCheckinValidado) {
+    gateBox.classList.add('hidden');
+    formBody.classList.remove('hidden');
+  } else {
+    gateBox.classList.remove('hidden');
+    formBody.classList.add('hidden');
+  }
+
   document.getElementById('modalInscripcionQR').classList.remove('hidden');
 
-  // Si el jugador ya tiene sesión iniciada, arrastrar sus datos y categorías habituales
   if (currentUser && currentUserRole === 'player') {
     REFS.JUGADORES_PUBLIC.child(currentUser.uid).once('value').then(snap => {
       const pub = snap.val() || {};
       document.getElementById('regApodo').value = pub.apodo || '';
       document.getElementById('regComuna').value = pub.comuna || '';
-      const catsPrevias = pub.categoriasHabituales || [];
-      document.getElementById('chkCatTriplesInf').checked = catsPrevias.includes('triples_infantil');
-      document.getElementById('chkCatTriplesTC').checked = catsPrevias.includes('triples_tc');
-      document.getElementById('chkCat1v1').checked = catsPrevias.includes('1v1');
-      toggleOpcionesEquipoQR();
+      document.getElementById('qrLoggedPlayerLabel').textContent = `${getDisplayName(pub)} (${pub.comuna || 'Comunidad'})`;
+      document.getElementById('qrAlreadyLoggedBanner').classList.remove('hidden');
     });
     REFS.JUGADORES_PRIV.child(currentUser.uid).once('value').then(snap => {
       const priv = snap.val() || {};
@@ -452,8 +656,22 @@ function abrirModalInscripcionQR() {
       document.getElementById('groupRegPassword').classList.add('hidden');
     });
   } else {
+    document.getElementById('qrAlreadyLoggedBanner').classList.add('hidden');
     document.getElementById('groupRegPassword').classList.remove('hidden');
   }
+}
+
+function validarCodigoCanchaManual() {
+  const code = document.getElementById('inputStopCheckinCode').value.trim().toUpperCase();
+  const expected = String(currentStopCache.qrToken || '').toUpperCase();
+  if (!expected || code !== expected) {
+    alert('❌ Código incorrecto. Revisa el código impreso debajo del QR en el afiche de la cancha.');
+    return;
+  }
+  qrCheckinValidado = true;
+  sessionStorage.setItem(`rk_qr_${currentStopCache.id}`, expected);
+  document.getElementById('qrValidationGateBox').classList.add('hidden');
+  document.getElementById('qrValidatedFormBody').classList.remove('hidden');
 }
 
 function cerrarModalInscripcionQR() {
@@ -468,7 +686,7 @@ function cambiarModoRegistro(modo) {
   document.getElementById('regComunidadFields').classList.toggle('hidden', !esComunidad);
   document.getElementById('groupRegNombre').classList.toggle('hidden', !esComunidad);
   document.getElementById('regModeNotice').innerHTML = esComunidad
-    ? '⭐ Al registrarte en la comunidad acumulas asistencia para el <strong>Ranking de Chosens</strong> y medallas en tu perfil.'
+    ? '⭐ Al participar con tu perfil de comunidad acumulas asistencia para el <strong>Ranking de Chosens</strong> y medallas.'
     : '⚠️ <strong>Modo Express (Solo Apodo):</strong> Participas en este Stop puntual, pero <strong>no eres elegible</strong> para El Chosen ni Invitado Especial.';
 }
 
@@ -480,17 +698,15 @@ function autocompletarPorApodoONombre(texto) {
   );
   if (match) {
     document.getElementById('regComuna').value = match.comuna || '';
-    const cats = match.categoriasHabituales || [];
-    document.getElementById('chkCatTriplesInf').checked = cats.includes('triples_infantil');
-    document.getElementById('chkCatTriplesTC').checked = cats.includes('triples_tc');
-    document.getElementById('chkCat1v1').checked = cats.includes('1v1');
   }
 }
 
 function toggleOpcionesEquipoQR() {
-  const play3v3 = document.getElementById('chkCat3v3').checked;
-  const play5v5 = document.getElementById('chkCat5v5').checked;
-  document.getElementById('qrTeamOptionsBox').classList.toggle('hidden', !play3v3 && !play5v5);
+  const play3v3 = document.getElementById('chkCat3v3')?.checked;
+  const play5v5 = document.getElementById('chkCat5v5')?.checked;
+  const box = document.getElementById('qrTeamOptionsBox');
+  if (!box) return;
+  box.classList.toggle('hidden', !play3v3 && !play5v5);
   document.getElementById('qrTeam3v3Block').classList.toggle('hidden', !play3v3);
   document.getElementById('qrTeam5v5Block').classList.toggle('hidden', !play5v5);
 }
@@ -515,6 +731,11 @@ function poblarSelectsEquiposQR() {
 }
 
 async function procesarInscripcionUnificada() {
+  if (!hayStopActivoEnCancha() || !qrCheckinValidado) {
+    alert('⛔ Debes validar tu presencia escaneando el QR del Stop activo en la cancha.');
+    return;
+  }
+
   const apodo = document.getElementById('regApodo').value.trim();
   const nombre = document.getElementById('regNombre').value.trim();
   const comuna = document.getElementById('regComuna').value.trim();
@@ -525,11 +746,11 @@ async function procesarInscripcionUnificada() {
   const password = document.getElementById('regPassword').value;
 
   const catsSeleccionadas = [];
-  if (document.getElementById('chkCatTriplesInf').checked) catsSeleccionadas.push('triples_infantil');
-  if (document.getElementById('chkCatTriplesTC').checked) catsSeleccionadas.push('triples_tc');
-  if (document.getElementById('chkCat1v1').checked) catsSeleccionadas.push('1v1');
-  if (document.getElementById('chkCat3v3').checked) catsSeleccionadas.push('3v3');
-  if (document.getElementById('chkCat5v5').checked) catsSeleccionadas.push('5v5');
+  if (document.getElementById('chkCatTriplesInf')?.checked) catsSeleccionadas.push('triples_infantil');
+  if (document.getElementById('chkCatTriplesTC')?.checked) catsSeleccionadas.push('triples_tc');
+  if (document.getElementById('chkCat1v1')?.checked) catsSeleccionadas.push('1v1');
+  if (document.getElementById('chkCat3v3')?.checked) catsSeleccionadas.push('3v3');
+  if (document.getElementById('chkCat5v5')?.checked) catsSeleccionadas.push('5v5');
 
   if (!apodo && !nombre) {
     alert('⚠️ Debes ingresar tu Apodo o Nombre.');
@@ -546,9 +767,8 @@ async function procesarInscripcionUnificada() {
 
   let playerId = '';
   const displayNombre = apodo || nombre;
-  const stopLabel = currentStopCache.numeroStop || 'Stop Actual';
+  const stopLabel = currentStopCache.numeroStop;
 
-  // 1. Crear o vincular cuenta si es Jugador Comunidad
   if (registroModoActual === 'comunidad') {
     if (!email && !currentUser) {
       alert('⚠️ Para pertenecer a la comunidad debes ingresar tu correo electrónico.');
@@ -582,8 +802,7 @@ async function procesarInscripcionUnificada() {
       comuna,
       edad,
       esComunidad: true,
-      stopsAsistidos: [...stopsSet],
-      categoriasHabituales: catsSeleccionadas.filter(c => ['triples_infantil', 'triples_tc', '1v1'].includes(c))
+      stopsAsistidos: [...stopsSet]
     });
 
     await REFS.JUGADORES_PRIV.child(playerId).update({
@@ -595,7 +814,6 @@ async function procesarInscripcionUnificada() {
       rrss
     });
   } else {
-    // Modo Express (Solo Apodo - No elegible para Chosen)
     playerId = `express_${slugify(displayNombre)}_${Date.now().toString().slice(-4)}`;
     await REFS.JUGADORES_PUBLIC.child(playerId).set({
       uid: playerId,
@@ -606,8 +824,7 @@ async function procesarInscripcionUnificada() {
     });
   }
 
-  // 2. Registrar en la cola operativa de cada competencia seleccionada
-  await registrarJugadorEnStopOperativo({
+  const exitos = await registrarJugadorEnStopOperativo({
     playerId,
     displayNombre,
     edad,
@@ -616,25 +833,41 @@ async function procesarInscripcionUnificada() {
   });
 
   cerrarModalInscripcionQR();
-  alert(`🏀 ¡Inscripción confirmada para ${displayNombre}!\nYa estás en cola en las competencias seleccionadas.`);
+  if (exitos.length > 0) {
+    alert(`🏀 ¡Check-in confirmado para ${displayNombre} en ${stopLabel}!\nCompetencias:\n• ${exitos.join('\n• ')}`);
+  }
 }
 
 async function registrarJugadorEnStopOperativo({ playerId, displayNombre, edad, esComunidad, catsSeleccionadas }) {
   const snap = await REFS.STOP_ACTUAL.once('value');
   const stop = snap.val() || crearEstructuraStopVacia();
+  const exitos = [];
 
   for (const cat of catsSeleccionadas) {
     const catNode = stop.categorias[cat];
     if (!catNode) continue;
 
-    // Validar cierre de cola en Triples (cuando quedan <= 4 por lanzar o ya empezó final)
+    catNode.inscritos = catNode.inscritos || [];
+    catNode.config = catNode.config || {};
+    const cupoMax = catNode.config.cupoMax || CAT_CONFIG[cat].cupoDefault || 32;
+
+    if (catNode.config.inscripcionesAbiertas === false) {
+      alert(`🔒 Las inscripciones para ${CAT_CONFIG[cat].corto} están cerradas por la organización.`);
+      continue;
+    }
+
     if (cat === 'triples_infantil' || cat === 'triples_tc') {
-      if (catNode.config?.colaCerrada || catNode.enFinalTriples) {
-        alert(`⚠️ La cola de ${CAT_CONFIG[cat].corto} ya está cerrada. Pide a un Gestor en cancha si corresponde ingreso manual.`);
+      if (catNode.config.colaCerrada || catNode.enFinalTriples) {
+        alert(`⚠️ La cola de ${CAT_CONFIG[cat].corto} ya está cerrada.`);
         continue;
       }
       if (!catNode.inscritos.includes(playerId)) {
+        if (catNode.inscritos.length >= cupoMax) {
+          alert(`🔒 Cupo máximo alcanzado en ${CAT_CONFIG[cat].corto} (${cupoMax} lanzadores).`);
+          continue;
+        }
         catNode.inscritos.push(playerId);
+        catNode.puntajesTriples = catNode.puntajesTriples || {};
         catNode.puntajesTriples[playerId] = {
           id: playerId,
           nombre: displayNombre,
@@ -645,38 +878,43 @@ async function registrarJugadorEnStopOperativo({ playerId, displayNombre, edad, 
           estado: 'cola'
         };
       }
+      exitos.push(CAT_CONFIG[cat].corto);
     }
 
-    // 1 VS 1 (Cola con emparejamiento automático priorizando edades similares)
     if (cat === '1v1') {
       if (!catNode.inscritos.includes(playerId)) {
+        if (catNode.inscritos.length >= cupoMax) {
+          alert(`🔒 Cupo máximo alcanzado en 1 VS 1 (${cupoMax} jugadores).`);
+          continue;
+        }
         catNode.inscritos.push(playerId);
-        if (!catNode.jugadoresInfo) catNode.jugadoresInfo = {};
+        catNode.jugadoresInfo = catNode.jugadoresInfo || {};
         catNode.jugadoresInfo[playerId] = { id: playerId, nombre: displayNombre, edad, esComunidad };
         if (typeof encolarCruceAutomatico1v1 === 'function') {
           encolarCruceAutomatico1v1(catNode, playerId, displayNombre, edad);
         }
       }
+      exitos.push(CAT_CONFIG[cat].corto);
     }
 
-    // 3 VS 3 y 5 VS 5 (Gestión de equipos y candado post-primer partido)
     if (cat === '3v3' || cat === '5v5') {
       const mode = document.getElementById(cat === '3v3' ? 'selTeamMode3v3' : 'selTeamMode5v5').value;
-      const maxJug = cat === '3v3' ? 4 : 6; // Titulares + 1 reserva
+      catNode.equipos = catNode.equipos || {};
 
-      // Verificar si el jugador ya pertenece a un equipo que YA JUGÓ en esta categoría
-      const equipoPrevio = Object.values(catNode.equipos || {}).find(eq => (eq.integrantes || []).includes(playerId));
+      const equipoPrevio = Object.values(catNode.equipos).find(eq => (eq.integrantes || []).includes(playerId));
       if (equipoPrevio && equipoPrevio.yaJugo) {
-        alert(`⛔ Ya jugaste en ${cat.toUpperCase()} con el equipo "${equipoPrevio.nombre}". No puedes cambiarte de equipo libremente; solicita autorización a un Gestor.`);
+        alert(`⛔ Ya jugaste en ${cat.toUpperCase()} con "${equipoPrevio.nombre}". Pide autorización a un Gestor.`);
         continue;
       }
-
-      // Si estaba en un equipo que aún NO ha jugado, permitir cambio limpiándolo del anterior
       if (equipoPrevio && !equipoPrevio.yaJugo) {
         equipoPrevio.integrantes = equipoPrevio.integrantes.filter(id => id !== playerId);
       }
 
       if (mode === 'create') {
+        if (catNode.inscritos.length >= cupoMax) {
+          alert(`🔒 Cupo máximo de equipos alcanzado en ${cat.toUpperCase()} (${cupoMax} equipos). Puedes unirte a un equipo existente o entrar como refuerzo.`);
+          continue;
+        }
         const teamName = document.getElementById(cat === '3v3' ? 'inputNewTeam3v3' : 'inputNewTeam5v5').value.trim();
         if (!teamName) {
           alert(`⚠️ Escribe el nombre de tu nuevo equipo para ${cat.toUpperCase()}.`);
@@ -694,27 +932,32 @@ async function registrarJugadorEnStopOperativo({ playerId, displayNombre, edad, 
           completo: false
         };
         if (!catNode.inscritos.includes(teamId)) catNode.inscritos.push(teamId);
+        exitos.push(`${CAT_CONFIG[cat].corto} (Equipo: ${teamName})`);
       } else if (mode === 'join') {
         const teamId = document.getElementById(cat === '3v3' ? 'selectExistingTeam3v3' : 'selectExistingTeam5v5').value;
         const eq = catNode.equipos[teamId];
-        if (eq) {
-          if (!eq.integrantes.includes(playerId)) {
-            eq.integrantes.push(playerId);
-            eq.integrantesNombres = eq.integrantesNombres || [];
-            eq.integrantesNombres.push(displayNombre);
-            const minRequerido = cat === '3v3' ? 3 : 5;
-            eq.completo = eq.integrantes.length >= minRequerido;
-          }
+        if (!eq) {
+          alert(`⚠️ No hay equipos disponibles para unirte en ${cat.toUpperCase()}.`);
+          continue;
         }
+        if (!eq.integrantes.includes(playerId)) {
+          eq.integrantes.push(playerId);
+          eq.integrantesNombres = eq.integrantesNombres || [];
+          eq.integrantesNombres.push(displayNombre);
+          const minRequerido = cat === '3v3' ? 3 : 5;
+          eq.completo = eq.integrantes.length >= minRequerido;
+        }
+        exitos.push(`${CAT_CONFIG[cat].corto} (Unido a ${eq.nombre})`);
       } else if (mode === 'auto') {
-        // Queda en bolsa de refuerzos para que el Gestor complete equipos incompletos
-        if (!catNode.reservaEquipos) catNode.reservaEquipos = [];
+        catNode.reservaEquipos = catNode.reservaEquipos || [];
         if (!catNode.reservaEquipos.some(r => r.id === playerId)) {
           catNode.reservaEquipos.push({ id: playerId, nombre: displayNombre, edad });
         }
+        exitos.push(`${CAT_CONFIG[cat].corto} (Refuerzo)`);
       }
     }
   }
 
   await REFS.STOP_ACTUAL.set(stop);
+  return exitos;
 }
