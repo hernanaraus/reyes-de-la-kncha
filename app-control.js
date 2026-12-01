@@ -9,17 +9,29 @@ let activeTriplesPlayerId = null;
 let timerInterval = null;
 let liveSessionsCache = {};
 let staffRolesCache = {};
-let privatePlayersCache = {};
 
-// Escuchar sesiones en vivo para bloqueo entre Scorers
 REFS.LIVE_SESSIONS.on('value', (snap) => {
   liveSessionsCache = snap.val() || {};
+  const timerEl = document.getElementById('ctrlTimerDigits');
+  const mySess = liveSessionsCache[mySessionId];
+  if (timerEl && mySess) {
+    const segs = mySess.segundosRestantes ?? 0;
+    if (mySess.tipo === 'triples') {
+      timerEl.textContent = `${segs}s`;
+    } else {
+      const min = String(Math.floor(segs / 60)).padStart(2, '0');
+      const sec = String(segs % 60).padStart(2, '0');
+      timerEl.textContent = `${min}:${sec}`;
+    }
+    timerEl.classList.toggle('danger', segs <= 15);
+    return;
+  }
+
   if (activeCatKey && document.getElementById('ctrlCompView') && !document.getElementById('ctrlCompView').classList.contains('hidden')) {
     renderCompetenciaActiva();
   }
 });
 
-// Limpiar mi sesión activa si cierro la pestaña del navegador
 window.addEventListener('beforeunload', () => {
   if (mySessionId) {
     REFS.LIVE_SESSIONS.child(mySessionId).remove().catch(() => {});
@@ -29,8 +41,8 @@ window.addEventListener('beforeunload', () => {
 function inicializarMesaControlStaff(role) {
   const container = document.getElementById('view-staff-control');
   const esGestor = isGestorOrAdmin(role);
+  const puedeCrearStopYRoles = canConfigureStopsAndRoles(role);
   const esSuperAdmin = role === 'super_admin';
-  const puedeGestionarUsuarios = canManageUsers(role);
 
   container.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1.25rem; padding-bottom:1rem; border-bottom:1px solid var(--border-subtle);">
@@ -43,64 +55,87 @@ function inicializarMesaControlStaff(role) {
         </p>
       </div>
       <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
-        ${esGestor ? `<button class="btn-secondary" onclick="toggleSubPanelStaff('panelConfigStop')">⚙️ Configurar Stop y Reglas</button>` : ''}
+        ${puedeCrearStopYRoles ? `<button class="btn-primary" onclick="toggleSubPanelStaff('panelConfigStop')">⚙️ Crear / Activar Stop y Cupos</button>` : ''}
+        ${puedeCrearStopYRoles ? `<button class="btn-secondary" onclick="imprimirAficheQRStop()">🖨️ Imprimir Afiche QR</button>` : ''}
         ${esGestor ? `<button class="btn-gold" onclick="toggleSubPanelStaff('panelChosenStaff')">⭐ Nominar / Anunciar Chosen</button>` : ''}
-        ${puedeGestionarUsuarios ? `<button class="btn-secondary" onclick="toggleSubPanelStaff('panelStaffUsers')">👥 Staff y Jugadores</button>` : ''}
+        ${puedeCrearStopYRoles ? `<button class="btn-secondary" onclick="toggleSubPanelStaff('panelStaffUsers')">👥 Roles Staff</button>` : ''}
         <button class="btn-secondary" onclick="navegarPortalPublico()">🌐 Ver Portal Público</button>
       </div>
     </div>
 
-    <!-- SUBPANEL 1: CONFIGURACIÓN DEL STOP Y PARÁMETROS DE COMPETENCIA (SOLO GESTOR/ADMIN) -->
+    <!-- SUBPANEL 1: CREACIÓN / ACTIVACIÓN DE STOP Y QR (SOLO SUPER ADMIN Y GESTOR CON SUPER PODERES) -->
+    ${puedeCrearStopYRoles ? `
     <div id="panelConfigStop" class="panel-box hidden" style="border-color:var(--orange-main);">
       <h3>
-        <span>⚙️ Configuración de Parada Actual y Reglas</span>
-        <span class="status-pill">Sincronizado con Portal Público</span>
+        <span>⚙️ Creación, Activación de Parada y Cupos Máximos</span>
+        <span class="status-pill" id="cfgStopActivePill">Estado Stop</span>
       </h3>
-      <div class="form-grid">
-        <div class="input-group">
-          <label>N° de Stop / Título</label>
-          <input type="text" id="cfgStopNum" placeholder="Ej: STOP #1 - QUILICURA" />
+
+      <div style="display:grid; grid-template-columns:1.6fr 1fr; gap:1rem; align-items:center; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:1rem; margin-bottom:1rem;">
+        <div>
+          <div class="form-grid">
+            <div class="input-group">
+              <label>N° de Stop / Título*</label>
+              <input type="text" id="cfgStopNum" placeholder="Ej: STOP #1 - QUILICURA" />
+            </div>
+            <div class="input-group">
+              <label>Comuna*</label>
+              <input type="text" id="cfgStopComuna" placeholder="Ej: Quilicura" />
+            </div>
+            <div class="input-group">
+              <label>Recinto / Cancha</label>
+              <input type="text" id="cfgStopRecinto" placeholder="Ej: Multicancha Parque Central" />
+            </div>
+            <div class="input-group">
+              <label>Fecha*</label>
+              <input type="date" id="cfgStopFecha" />
+            </div>
+            <div class="input-group">
+              <label>Hora de Inicio</label>
+              <input type="time" id="cfgStopHora" />
+            </div>
+            <div class="input-group">
+              <label>Estado en Cancha</label>
+              <select id="cfgStopActivoSelect">
+                <option value="true">🟢 ACTIVO (Check-in QR Habilitado)</option>
+                <option value="false">⏸️ INACTIVO / PROGRAMADO (Check-in Cerrado)</option>
+              </select>
+            </div>
+          </div>
         </div>
-        <div class="input-group">
-          <label>Comuna</label>
-          <input type="text" id="cfgStopComuna" placeholder="Ej: Quilicura" />
-        </div>
-        <div class="input-group">
-          <label>Recinto / Cancha</label>
-          <input type="text" id="cfgStopRecinto" placeholder="Ej: Multicancha Parque Central" />
-        </div>
-        <div class="input-group">
-          <label>Fecha</label>
-          <input type="date" id="cfgStopFecha" />
-        </div>
-        <div class="input-group">
-          <label>Hora de Inicio</label>
-          <input type="time" id="cfgStopHora" />
+
+        <!-- VISTA PREVIA QR DEL STOP -->
+        <div style="background:#fff; color:#09090b; border-radius:12px; padding:0.9rem; text-align:center;">
+          <div style="font-family:'Anton',sans-serif; font-size:1rem; text-transform:uppercase; color:#ff4d00; margin-bottom:0.4rem;">QR CHECK-IN DEL STOP</div>
+          <div id="staffStopQrPreview" style="display:flex; justify-content:center; margin:0.4rem auto;"></div>
+          <div style="font-size:0.75rem; font-weight:800; margin-top:0.35rem;">Código Cancha: <span id="staffStopQrCodeLabel" style="font-size:1rem; color:#ff4d00;">----</span></div>
+          <button class="btn-primary" style="width:100%; margin-top:0.55rem; font-size:0.8rem;" onclick="imprimirAficheQRStop()">🖨️ Abrir Hoja Imprimible</button>
         </div>
       </div>
 
       <div style="margin-top:0.75rem; padding-top:0.75rem; border-top:1px solid rgba(255,255,255,0.1);">
         <div style="font-family:'Oswald',sans-serif; text-transform:uppercase; color:var(--orange-main); margin-bottom:0.6rem;">
-          Parámetros Técnicos por Categoría (Modificables antes o durante el evento):
+          Límite de Inscripciones (Cupos) y Parámetros por Categoría:
         </div>
         <div id="cfgCategoriasParamsGrid" class="form-grid"></div>
       </div>
 
       <div style="display:flex; gap:0.65rem; flex-wrap:wrap; margin-top:1rem;">
-        <button class="btn-primary" onclick="guardarConfiguracionStop()">💾 Guardar y Publicar en Portal</button>
+        <button class="btn-primary" onclick="guardarConfiguracionStop()">💾 Guardar y Activar Stop + Generar QR</button>
         <button class="btn-success" onclick="archivarStopEnHistorial()">🏆 Cerrar Stop y Archivar en Cuadro de Honor</button>
         ${esSuperAdmin ? `<button class="btn-danger" onclick="resetearStopOperativoAdmin()">⚠️ Limpiar / Nuevo Stop (Solo Admin)</button>` : ''}
       </div>
     </div>
+    ` : ''}
 
-    <!-- SUBPANEL 2: NOMINACIÓN Y ANUNCIO DE CHOSEN EN VIVO (GESTOR/ADMIN) -->
+    <!-- SUBPANEL 2: NOMINACIÓN Y ANUNCIO DE CHOSEN EN VIVO (GESTOR / GESTOR SUPER / ADMIN) -->
     <div id="panelChosenStaff" class="panel-box hidden" style="border-color:var(--gold-chosen);">
       <h3>
         <span style="color:var(--gold-chosen);">⭐ Elección de "El Chosen" e Invitados Especiales</span>
         <span class="badge-special-guest">Solo Jugadores Comunidad</span>
       </h3>
       <p style="font-size:0.83rem; color:var(--text-muted); margin-bottom:0.9rem;">
-        Selecciona a los candidatos destacados del Stop (quedando marcados como <strong>Invitados Especiales</strong>) y elige al <strong>Chosen</strong> de la fecha. Puedes proyectarlo en TV incluso antes de terminar todas las categorías.
+        Selecciona a los candidatos destacados del Stop (quedando marcados como <strong>Invitados Especiales</strong>) y elige al <strong>Chosen</strong> de la fecha.
       </p>
       <div class="form-grid">
         <div class="input-group">
@@ -126,20 +161,21 @@ function inicializarMesaControlStaff(role) {
       </div>
     </div>
 
-    <!-- SUBPANEL 3: GESTIÓN DE ROLES STAFF Y JUGADORES (ADMIN / GESTOR AUTORIZADO) -->
+    <!-- SUBPANEL 3: GESTIÓN DE ROLES STAFF (SOLO SUPER ADMIN Y GESTOR CON SUPER PODERES) -->
+    ${puedeCrearStopYRoles ? `
     <div id="panelStaffUsers" class="panel-box hidden">
-      <h3><span>👥 Gestión de Staff (Scorers / Gestores) y Jugadores</span></h3>
+      <h3><span>👥 Asignación de Roles de Staff (Super Admin / Gestor Super)</span></h3>
       <div class="form-grid">
         <div class="input-group">
           <label>Correo Google del Operador</label>
-          <input type="email" id="newStaffEmail" placeholder="scorer@gmail.com" />
+          <input type="email" id="newStaffEmail" placeholder="operador@gmail.com" />
         </div>
         <div class="input-group">
           <label>Rol Asignado</label>
           <select id="newStaffRole">
-            <option value="scorer">Scorer (Operador de Cancha)</option>
-            ${esSuperAdmin ? `<option value="gestor">Gestor (Configura Stops, Equipos y Chosen)</option>` : ''}
-            ${esSuperAdmin ? `<option value="gestor_admin_users">Gestor + Alta de Scorers</option>` : ''}
+            <option value="scorer">Scorer (Operador de Marcadores)</option>
+            <option value="gestor">Gestor Normal (Operación en Cancha / Chosen / Equipos)</option>
+            ${esSuperAdmin ? `<option value="gestor_super">Gestor con Super Poderes (Crea Stops + Roles)</option>` : ''}
           </select>
         </div>
         <div class="input-group">
@@ -163,11 +199,12 @@ function inicializarMesaControlStaff(role) {
         </div>
       </div>
     </div>
+    ` : ''}
 
     <!-- GRILLA DE COMPETENCIAS DEL STOP -->
     <div id="ctrlCatsOverview">
       <div class="section-label">
-        <span>🏀 Competencias Activas del Stop</span>
+        <span>🏀 Competencias del Stop</span>
         <span style="font-size:0.84rem; color:var(--text-muted);" id="ctrlActiveStopBadge"></span>
       </div>
       <div class="categories-grid" id="ctrlCategoriesGrid"></div>
@@ -181,20 +218,14 @@ function inicializarMesaControlStaff(role) {
           <h2 id="ctrlCompTitle" style="font-family:'Anton',sans-serif; font-size:2rem; text-transform:uppercase;"></h2>
         </div>
         <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
+          <button id="btnToggleInscripcionesCat" class="btn-secondary hidden" onclick="toggleInscripcionesCategoriaActiva()"></button>
           <button class="btn-secondary" onclick="volverResumenCompetencias()">← Todas las Competencias</button>
         </div>
       </div>
 
-      <!-- MARCADOR ACTIVO (DUELOS 1V1 / 3V3 / 5V5 / LIBRE) -->
       <div id="ctrlScoreboardDuel" class="scoreboard-box hidden"></div>
-
-      <!-- MARCADOR ACTIVO (TRIPLES) -->
       <div id="ctrlScoreboardTriples" class="scoreboard-box hidden"></div>
-
-      <!-- PANEL ESPECIAL DE GESTIÓN DE EQUIPOS / MODALIDAD LIBRE (SOLO GESTOR) -->
       <div id="ctrlGestorToolsBox" class="panel-box hidden" style="border-color:rgba(56,189,248,0.45);"></div>
-
-      <!-- COLA DE PARTIDOS / LANZADORES Y LISTA DE DESCALIFICADOS AL FONDO -->
       <div id="ctrlQueueContainer"></div>
     </div>
   `;
@@ -213,6 +244,36 @@ function toggleSubPanelStaff(panelId) {
   cargarDatosStaffEnUI();
 }
 
+function construirUrlQRStop(stopObj) {
+  const token = stopObj?.qrToken || '';
+  return `${window.location.origin}${window.location.pathname}?qr=1&token=${encodeURIComponent(token)}`;
+}
+
+function renderPreviewQRStaff(stopObj) {
+  const box = document.getElementById('staffStopQrPreview');
+  const codeLbl = document.getElementById('staffStopQrCodeLabel');
+  if (!box || !codeLbl) return;
+
+  box.innerHTML = '';
+  if (!stopObj || !stopObj.qrToken) {
+    codeLbl.textContent = 'Guarda el Stop primero';
+    return;
+  }
+
+  codeLbl.textContent = stopObj.qrToken;
+  const qrUrl = construirUrlQRStop(stopObj);
+  if (typeof QRCode !== 'undefined') {
+    new QRCode(box, {
+      text: qrUrl,
+      width: 128,
+      height: 128,
+      colorDark: '#09090b',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.H
+    });
+  }
+}
+
 function cargarDatosStaffEnUI() {
   const stop = currentStopCache;
   if (document.getElementById('cfgStopNum')) {
@@ -221,6 +282,15 @@ function cargarDatosStaffEnUI() {
     document.getElementById('cfgStopRecinto').value = stop.recinto || '';
     document.getElementById('cfgStopFecha').value = stop.fecha || '';
     document.getElementById('cfgStopHora').value = stop.hora || '15:00';
+    document.getElementById('cfgStopActivoSelect').value = stop.activo ? 'true' : 'false';
+
+    const pill = document.getElementById('cfgStopActivePill');
+    if (pill) {
+      pill.textContent = stop.activo ? '🟢 ACTIVO EN CANCHA' : '⏸️ INACTIVO';
+      pill.style.color = stop.activo ? '#4ade80' : '#fca5a5';
+    }
+
+    renderPreviewQRStaff(stop);
 
     const paramsGrid = document.getElementById('cfgCategoriasParamsGrid');
     paramsGrid.innerHTML = Object.keys(CAT_CONFIG).map(k => {
@@ -231,8 +301,8 @@ function cargarDatosStaffEnUI() {
           <div style="font-weight:800; font-size:0.86rem; color:#fff; margin-bottom:0.45rem;">${base.corto}</div>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.45rem; font-size:0.78rem;">
             <div>
-              <label style="color:var(--text-muted); font-size:0.68rem;">Cupo Máx.</label>
-              <input type="number" id="cfgCupo_${k}" value="${cfg.cupoMax || 32}" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.2); padding:0.35rem; border-radius:6px;" />
+              <label style="color:var(--gold-chosen); font-size:0.68rem;">Cupo Máx. (${base.unidadCupo})</label>
+              <input type="number" min="2" max="128" id="cfgCupo_${k}" value="${cfg.cupoMax || base.cupoDefault}" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(250,204,21,0.45); padding:0.35rem; border-radius:6px;" />
             </div>
             <div>
               <label style="color:var(--text-muted); font-size:0.68rem;">Tiempo (seg)</label>
@@ -262,7 +332,6 @@ function cargarDatosStaffEnUI() {
     }).join('');
   }
 
-  // Poblar candidatos de Chosen (solo jugadores de la comunidad)
   const selCand = document.getElementById('selCandidatoChosen');
   const selFinal = document.getElementById('selChosenFinalStop');
   const boxCand = document.getElementById('listaCandidatosChosenBox');
@@ -283,8 +352,7 @@ function cargarDatosStaffEnUI() {
       }).join('');
   }
 
-  // Poblar lista de Staff Roles
-  if (canManageUsers(currentUserRole)) {
+  if (canConfigureStopsAndRoles(currentUserRole)) {
     REFS.STAFF_ROLES.once('value').then(snap => {
       staffRolesCache = snap.val() || {};
       const box = document.getElementById('listaStaffRolesBox');
@@ -292,7 +360,7 @@ function cargarDatosStaffEnUI() {
       box.innerHTML = Object.entries(staffRolesCache).map(([k, info]) => `
         <div style="display:flex; justify-content:space-between; align-items:center; padding:0.45rem 0.7rem; background:rgba(255,255,255,0.04); border-radius:8px; margin-bottom:0.35rem; font-size:0.84rem;">
           <span><strong>${keyToEmail(k)}</strong> — <span style="color:var(--gold-chosen); text-transform:uppercase;">${info.role}</span></span>
-          ${currentUserRole === 'super_admin' || info.role === 'scorer' ? `<button class="btn-danger" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="quitarRolStaff('${k}')">Quitar</button>` : ''}
+          ${currentUserRole === 'super_admin' || info.role === 'scorer' || info.role === 'gestor' ? `<button class="btn-danger" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="quitarRolStaff('${k}')">Quitar</button>` : ''}
         </div>
       `).join('');
     });
@@ -300,12 +368,13 @@ function cargarDatosStaffEnUI() {
 }
 
 async function guardarConfiguracionStop() {
-  if (!isGestorOrAdmin(currentUserRole)) return;
+  if (!canConfigureStopsAndRoles(currentUserRole)) return;
   const numeroStop = document.getElementById('cfgStopNum').value.trim();
   const comuna = document.getElementById('cfgStopComuna').value.trim();
   const recinto = document.getElementById('cfgStopRecinto').value.trim();
   const fecha = document.getElementById('cfgStopFecha').value;
   const hora = document.getElementById('cfgStopHora').value;
+  const activo = document.getElementById('cfgStopActivoSelect').value === 'true';
 
   if (!numeroStop || !comuna || !fecha) {
     alert('⚠️ Completa al menos N° de Stop, Comuna y Fecha.');
@@ -323,12 +392,13 @@ async function guardarConfiguracionStop() {
   stop.recinto = recinto;
   stop.fecha = fecha;
   stop.hora = hora;
-  stop.activo = true;
+  stop.activo = activo;
+  stop.qrToken = stop.qrToken || generarTokenStop();
 
   Object.keys(CAT_CONFIG).forEach(k => {
     const base = CAT_CONFIG[k];
     const cfg = stop.categorias[k].config;
-    cfg.cupoMax = parseInt(document.getElementById(`cfgCupo_${k}`).value, 10) || 32;
+    cfg.cupoMax = parseInt(document.getElementById(`cfgCupo_${k}`).value, 10) || base.cupoDefault;
     cfg.duracionSeg = parseInt(document.getElementById(`cfgSeg_${k}`).value, 10) || base.duracionDefault;
     if (base.tipo === 'triples') {
       cfg.modalidad = document.getElementById(`cfgMod_${k}`).value;
@@ -340,7 +410,6 @@ async function guardarConfiguracionStop() {
 
   await REFS.STOP_ACTUAL.set(stop);
 
-  // Actualizar portal público (Siguiente Parada y Calendario Anual)
   await REFS.PUBLIC_PORTAL.child('siguienteParada').set({
     numeroStop, comuna, recinto, fecha, hora, anio
   });
@@ -348,7 +417,217 @@ async function guardarConfiguracionStop() {
     id: stop.id, anio, numeroStop, comuna, recinto, fecha, hora
   });
 
-  alert('✅ ¡Parada actualizada y publicada en el Portal Oficial!');
+  renderPreviewQRStaff(stop);
+  alert(`✅ ¡${numeroStop} guardado!\nEstado: ${activo ? 'ACTIVO EN CANCHA' : 'PROGRAMADO'}\nCódigo QR de Cancha: ${stop.qrToken}`);
+}
+
+/* ================= PÁGINA IMPRIMIBLE DEL AFICHE QR DEL STOP ================= */
+function imprimirAficheQRStop() {
+  const stop = currentStopCache;
+  if (!stop || !stop.numeroStop || !stop.qrToken) {
+    alert('⚠️ Primero crea y guarda el Stop para generar su QR único.');
+    return;
+  }
+
+  const qrUrl = construirUrlQRStop(stop);
+  const logoReyesUrl = new URL('logo-reyes.png', window.location.href).href;
+  const logoTFUrl = new URL('logo-tiempofuera.png', window.location.href).href;
+
+  const win = window.open('', '_blank', 'width=850,height=1100');
+  if (!win) {
+    alert('⚠️ Tu navegador bloqueó la ventana emergente. Permite pop-ups para imprimir el afiche QR.');
+    return;
+  }
+
+  win.document.write(`
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+      <meta charset="UTF-8" />
+      <title>Afiche QR - ${stop.numeroStop}</title>
+      <link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@600;700&family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
+      <style>
+        @page { size: letter portrait; margin: 12mm; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+          font-family: 'Inter', sans-serif;
+          background: #fff;
+          color: #09090b;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: space-between;
+          min-height: 96vh;
+          border: 8px solid #09090b;
+          padding: 24px 28px;
+          text-align: center;
+        }
+        .top-logos {
+          width: 100%;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-bottom: 4px solid #ff4d00;
+          padding-bottom: 14px;
+        }
+        .top-logos img { height: 78px; object-fit: contain; }
+        .badge {
+          background: #ff4d00;
+          color: #fff;
+          font-family: 'Oswald', sans-serif;
+          font-size: 18px;
+          font-weight: 700;
+          padding: 6px 22px;
+          border-radius: 999px;
+          letter-spacing: 2px;
+          text-transform: uppercase;
+          margin-top: 12px;
+        }
+        h1 {
+          font-family: 'Anton', sans-serif;
+          font-size: 56px;
+          line-height: 1.02;
+          text-transform: uppercase;
+          margin: 10px 0 6px;
+          letter-spacing: 1px;
+        }
+        .sub-info {
+          font-family: 'Oswald', sans-serif;
+          font-size: 24px;
+          color: #334155;
+          text-transform: uppercase;
+          margin-bottom: 18px;
+        }
+        .qr-frame {
+          border: 6px solid #09090b;
+          border-radius: 24px;
+          padding: 22px;
+          background: #fff;
+          box-shadow: 0 10px 0 #ff4d00;
+          margin: 8px 0 18px;
+        }
+        .code-box {
+          background: #09090b;
+          color: #fff;
+          padding: 10px 28px;
+          border-radius: 12px;
+          font-family: 'Oswald', sans-serif;
+          font-size: 22px;
+          letter-spacing: 2px;
+          margin-bottom: 18px;
+        }
+        .code-box span {
+          color: #facc15;
+          font-size: 32px;
+          font-weight: 700;
+          margin-left: 8px;
+        }
+        .steps {
+          width: 100%;
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 12px;
+          text-align: left;
+          margin-top: 6px;
+        }
+        .step-card {
+          border: 2px solid #cbd5e1;
+          border-radius: 12px;
+          padding: 12px;
+          font-size: 13px;
+        }
+        .step-num {
+          font-family: 'Anton', sans-serif;
+          font-size: 22px;
+          color: #ff4d00;
+        }
+        .footer {
+          width: 100%;
+          border-top: 3px solid #09090b;
+          padding-top: 10px;
+          font-size: 13px;
+          font-weight: 800;
+          text-transform: uppercase;
+          display: flex;
+          justify-content: space-between;
+        }
+        @media print {
+          .no-print { display: none !important; }
+        }
+      </style>
+    </head>
+    <body>
+      <div class="no-print" style="background:#fef08a; padding:10px 18px; border-radius:8px; margin-bottom:10px; font-weight:800;">
+        🖨️ Vista previa lista para imprimir o guardar en PDF — <button onclick="window.print()" style="padding:6px 14px; font-weight:800; cursor:pointer;">Imprimir Ahora</button>
+      </div>
+
+      <div class="top-logos">
+        <img src="${logoReyesUrl}" alt="Reyes de la Kncha" onerror="this.style.display='none'" />
+        <div style="text-align:center;">
+          <div style="font-family:'Anton',sans-serif; font-size:28px; letter-spacing:1px;">REYES DE LA KNCHA</div>
+          <div style="font-family:'Oswald',sans-serif; font-size:14px; color:#ff4d00; letter-spacing:2px;">DE LA PANTALLA A LA KNCHA</div>
+        </div>
+        <img src="${logoTFUrl}" alt="Tiempo Fuera" onerror="this.style.display='none'" />
+      </div>
+
+      <div class="badge">CHECK-IN OFICIAL EN CANCHA</div>
+      <h1>${stop.numeroStop}</h1>
+      <div class="sub-info">📍 ${stop.comuna}${stop.recinto ? ' — ' + stop.recinto : ''} • 📅 ${stop.fecha}</div>
+
+      <div class="qr-frame">
+        <div id="printQrCanvas"></div>
+      </div>
+
+      <div class="code-box">
+        CÓDIGO DE CANCHA MANUAL: <span>${stop.qrToken}</span>
+      </div>
+
+      <div class="steps">
+        <div class="step-card">
+          <div class="step-num">1. ESCANEA EL QR</div>
+          Apunta con la cámara de tu celular o entra a <strong>reyes.tiempofuera.cl</strong> e ingresa el código de arriba.
+        </div>
+        <div class="step-card">
+          <div class="step-num">2. TU PERFIL</div>
+          Inicia sesión con tu ficha de Comunidad (o créala en segundos) para sumar puntos rumbo a <strong>El Chosen</strong>.
+        </div>
+        <div class="step-card">
+          <div class="step-num">3. ELIGE CATEGORÍA</div>
+          Inscríbete en Triples, 1v1, 3v3 o 5v5 y espera tu llamado en la pantalla gigante.
+        </div>
+      </div>
+
+      <div class="footer">
+        <span>🏀 LIGA ANUAL STREETBALL CHILE</span>
+        <span>PRODUCCIÓN OFICIAL: TIEMPO FUERA (@TIEMPOFUERA_CL)</span>
+      </div>
+
+      <script>
+        window.onload = function() {
+          new QRCode(document.getElementById('printQrCanvas'), {
+            text: ${JSON.stringify(qrUrl)},
+            width: 310,
+            height: 310,
+            colorDark: '#09090b',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.H
+          });
+          setTimeout(function() { window.print(); }, 450);
+        };
+      <\/script>
+    </body>
+    </html>
+  `);
+  win.document.close();
+}
+
+async function toggleInscripcionesCategoriaActiva() {
+  if (!isGestorOrAdmin(currentUserRole) || !activeCatKey) return;
+  const catNode = currentStopCache.categorias?.[activeCatKey] || {};
+  const estadoActual = catNode.config?.inscripcionesAbiertas !== false;
+  await REFS.STOP_ACTUAL.child(`categorias/${activeCatKey}/config/inscripcionesAbiertas`).set(!estadoActual);
+  renderCompetenciaActiva();
 }
 
 async function agregarCandidatoChosen() {
@@ -387,7 +666,7 @@ async function guardarYAnunciarChosenTV(mostrarEnTV) {
       vecesChosen: (p.vecesChosen || 0) + (mostrarEnTV ? 1 : 0)
     });
 
-    if (currentStopCache.id) {
+    if (currentStopCache.id && canConfigureStopsAndRoles(currentUserRole)) {
       await REFS.PUBLIC_PORTAL.child(`calendario/${currentStopCache.id}`).update({
         chosenNombre: nombreChosen
       });
@@ -405,6 +684,7 @@ async function guardarYAnunciarChosenTV(mostrarEnTV) {
 }
 
 async function guardarRolStaff() {
+  if (!canConfigureStopsAndRoles(currentUserRole)) return;
   const email = document.getElementById('newStaffEmail').value.trim().toLowerCase();
   const role = document.getElementById('newStaffRole').value;
   if (!email) return;
@@ -419,6 +699,7 @@ async function guardarRolStaff() {
 }
 
 async function quitarRolStaff(key) {
+  if (!canConfigureStopsAndRoles(currentUserRole)) return;
   if (!confirm(`¿Quitar permisos de staff a ${keyToEmail(key)}?`)) return;
   await REFS.STAFF_ROLES.child(key).remove();
   cargarDatosStaffEnUI();
@@ -442,13 +723,17 @@ function renderTarjetasCompetenciasStaff() {
   if (!grid) return;
 
   const stop = currentStopCache;
-  badge.textContent = stop.numeroStop ? `${stop.numeroStop} • ${stop.comuna}` : 'Stop sin configurar';
+  badge.textContent = stop.numeroStop
+    ? `${stop.numeroStop} • ${stop.comuna} (${stop.activo ? '🟢 ACTIVO' : '⏸️ INACTIVO'})`
+    : 'Sin Stop creado aún';
 
   grid.innerHTML = Object.keys(CAT_CONFIG).map(k => {
     const base = CAT_CONFIG[k];
     const catData = stop.categorias?.[k] || {};
     const cfg = catData.config || {};
     const count = (catData.inscritos || []).length;
+    const cupoMax = cfg.cupoMax || base.cupoDefault;
+    const abierta = cfg.inscripcionesAbiertas !== false;
     const activeSessionsInCat = Object.values(liveSessionsCache).filter(s => s.catKey === k);
 
     const ruleDesc = base.tipo === 'triples'
@@ -458,12 +743,12 @@ function renderTarjetasCompetenciasStaff() {
     return `
       <div class="cat-card" onclick="abrirCompetenciaStaff('${k}')">
         <div>
-          <div class="cat-badge">${base.corto} • Cupo ${count}/${cfg.cupoMax || 32}</div>
+          <div class="cat-badge">${base.corto} • ${count}/${cupoMax} ${base.unidadCupo} ${!abierta ? '🔒' : ''}</div>
           <div class="cat-title">${base.titulo}</div>
           <div class="cat-rules">${ruleDesc}</div>
         </div>
         <div class="cat-footer">
-          <span>${catData.ganador ? '🏆 ' + catData.ganador : 'En curso'}</span>
+          <span>${catData.ganador ? '🏆 ' + catData.ganador : (abierta ? '🟢 Cola Abierta' : '🔒 Cola Cerrada')}</span>
           <span style="color:${activeSessionsInCat.length > 0 ? '#38bdf8' : 'var(--orange-main)'};">
             ${activeSessionsInCat.length > 0 ? `🔴 ${activeSessionsInCat.length} Scorer activo` : 'Entrar →'}
           </span>
@@ -501,13 +786,11 @@ function liberarMiSesionActiva() {
 /* ================= CRUCES AUTOMÁTICOS (PRIORIDAD EDAD EN 1V1) ================= */
 function encolarCruceAutomatico1v1(catNode, newPlayerId, newNombre, newEdad) {
   if (!catNode.partidos) catNode.partidos = [];
-  // Buscar si existe un partido pendiente esperando rival (equipoB === 'ESPERANDO RIVAL')
   const pendientesEsperando = catNode.partidos
     .map((p, idx) => ({ p, idx }))
     .filter(item => item.p.estado === 'pendiente' && item.p.equipoBId === 'WAITING');
 
   if (pendientesEsperando.length > 0) {
-    // Priorizar el rival con edad más cercana
     pendientesEsperando.sort((a, b) => {
       const diffA = Math.abs((a.p.edadA || 18) - (newEdad || 18));
       const diffB = Math.abs((b.p.edadB || a.p.edadA || 18) - (newEdad || 18));
@@ -542,7 +825,17 @@ function renderCompetenciaActiva() {
   const catNode = currentStopCache.categorias?.[activeCatKey] || {};
   const esGestor = isGestorOrAdmin(currentUserRole);
 
-  // Herramientas de Gestor (Armar partidos de equipos completos / Refuerzos / Modalidad Libre)
+  const btnToggleInsc = document.getElementById('btnToggleInscripcionesCat');
+  if (btnToggleInsc) {
+    if (esGestor) {
+      const abierta = catNode.config?.inscripcionesAbiertas !== false;
+      btnToggleInsc.classList.remove('hidden');
+      btnToggleInsc.textContent = abierta ? '🔒 Cerrar Inscripciones Aquí' : '🟢 Reabrir Inscripciones';
+    } else {
+      btnToggleInsc.classList.add('hidden');
+    }
+  }
+
   const gestorBox = document.getElementById('ctrlGestorToolsBox');
   if (esGestor && (activeCatKey === '3v3' || activeCatKey === '5v5' || activeCatKey === 'libre')) {
     gestorBox.classList.remove('hidden');
@@ -662,7 +955,6 @@ async function generarCrucesEquiposGestor(catKey) {
   const snap = await REFS.STOP_ACTUAL.child(`categorias/${catKey}`).once('value');
   const catNode = snap.val();
   const equipos = Object.values(catNode.equipos || {}).filter(e => !e.esEquipoCasa);
-  // Prioridad: equipos completos primero, incompletos al final
   equipos.sort((a, b) => (b.completo ? 1 : 0) - (a.completo ? 1 : 0));
   const listos = equipos.filter(e => e.completo);
   if (listos.length < 2) {
@@ -710,7 +1002,7 @@ async function programarDesafioCasaGestor(catKey) {
   await REFS.STOP_ACTUAL.child(`categorias/${catKey}`).set(catNode);
 }
 
-/* ================= OPERACIÓN DE DUELOS (CON BLOQUEO Y DESCALIFICACIÓN) ================= */
+/* ================= OPERACIÓN DE DUELOS ================= */
 function renderVistaDuelos(catNode) {
   const sbBox = document.getElementById('ctrlScoreboardDuel');
   const queueBox = document.getElementById('ctrlQueueContainer');
@@ -718,7 +1010,6 @@ function renderVistaDuelos(catNode) {
   const dqs = catNode.descalificados || [];
   const esGestor = isGestorOrAdmin(currentUserRole);
 
-  // Verificar si tengo un partido tomado actualmente
   if (activeMatchIndex !== null && partidos[activeMatchIndex]) {
     const m = partidos[activeMatchIndex];
     const mySess = liveSessionsCache[mySessionId] || {};
@@ -734,7 +1025,7 @@ function renderVistaDuelos(catNode) {
           <div style="font-family:'Oswald',sans-serif; font-size:1.1rem; color:var(--text-muted);">Meta: ${catNode.config?.metaPts || 5} pts</div>
         </div>
         <div style="text-align:center;">
-          <div class="timer-digits ${segs <= 15 ? 'danger' : ''}">${min}:${sec}</div>
+          <div id="ctrlTimerDigits" class="timer-digits ${segs <= 15 ? 'danger' : ''}">${min}:${sec}</div>
           <div style="display:flex; gap:0.45rem; justify-content:center; margin-top:0.5rem;">
             <button class="btn-primary" style="padding:0.45rem 0.85rem;" onclick="toggleRelojDuelo()">${mySess.corriendo ? '⏸️ Pausar' : '▶️ Iniciar Reloj'}</button>
             <button class="btn-secondary" style="padding:0.45rem 0.75rem;" onclick="reiniciarRelojDuelo()">🔄 Reset</button>
@@ -781,14 +1072,13 @@ function renderVistaDuelos(catNode) {
     sbBox.classList.add('hidden');
   }
 
-  // Render Cola de Partidos y Sección de Descalificados al Fondo
   const sessionsInCat = Object.values(liveSessionsCache).filter(s => s.catKey === activeCatKey);
   const maxScorersCat = CAT_CONFIG[activeCatKey].maxScorers || 2;
 
   let html = `<div class="panel-box"><h3><span>📋 Cola de Partidos — Ronda ${catNode.rondaActual || 1}</span><span>${partidos.length} cruces</span></h3>`;
 
   if (partidos.length === 0) {
-    html += `<p style="color:var(--text-muted); font-size:0.86rem;">Aún no hay cruces en cola. Se generan automáticamente al inscribirse jugadores o al armar equipos.</p>`;
+    html += `<p style="color:var(--text-muted); font-size:0.86rem;">Aún no hay cruces en cola. Se generan automáticamente al hacer check-in los jugadores o al armar equipos.</p>`;
   } else {
     partidos.forEach((m, idx) => {
       const tomadoPorOtro = Object.values(liveSessionsCache).find(s => s.catKey === activeCatKey && s.matchIndex === idx && s.sessionId !== mySessionId);
@@ -825,7 +1115,6 @@ function renderVistaDuelos(catNode) {
   }
   html += `</div>`;
 
-  // SECCIÓN AL FONDO: DESCALIFICADOS / ELIMINADOS (CON OPCIÓN DE RESCATE POR GESTOR)
   if (dqs.length > 0) {
     html += `
       <div class="panel-box" style="border-color:rgba(220,38,38,0.45); background:rgba(30,12,14,0.85);">
@@ -857,7 +1146,6 @@ async function tomarPartidoEnCancha(idx) {
   activeMatchIndex = idx;
   const dur = catNode.config?.duracionSeg || CAT_CONFIG[activeCatKey].duracionDefault;
 
-  // Bloquear equipos si es 3v3 o 5v5 (candado post-primer partido)
   if (activeCatKey === '3v3' || activeCatKey === '5v5') {
     if (catNode.equipos?.[m.equipoAId]) {
       await REFS.STOP_ACTUAL.child(`categorias/${activeCatKey}/equipos/${m.equipoAId}/yaJugo`).set(true);
@@ -891,6 +1179,7 @@ function toggleRelojDuelo() {
   if (!mySess) return;
   const nuevoEstado = !mySess.corriendo;
   REFS.LIVE_SESSIONS.child(mySessionId).update({ corriendo: nuevoEstado });
+  renderCompetenciaActiva();
 
   if (timerInterval) clearInterval(timerInterval);
   if (nuevoEstado) {
@@ -905,6 +1194,7 @@ function toggleRelojDuelo() {
       } else {
         REFS.LIVE_SESSIONS.child(mySessionId).update({ corriendo: false });
         clearInterval(timerInterval);
+        renderCompetenciaActiva();
       }
     }, 1000);
   }
@@ -914,6 +1204,7 @@ function reiniciarRelojDuelo() {
   if (timerInterval) clearInterval(timerInterval);
   const dur = currentStopCache.categorias?.[activeCatKey]?.config?.duracionSeg || 120;
   REFS.LIVE_SESSIONS.child(mySessionId).update({ corriendo: false, segundosRestantes: dur });
+  renderCompetenciaActiva();
 }
 
 async function sumarPuntosDuelo(lado, delta) {
@@ -923,6 +1214,7 @@ async function sumarPuntosDuelo(lado, delta) {
   const nuevoPts = Math.max(0, (m[key] || 0) + delta);
   await REFS.STOP_ACTUAL.child(`categorias/${activeCatKey}/partidos/${activeMatchIndex}/${key}`).set(nuevoPts);
   await REFS.LIVE_SESSIONS.child(mySessionId).update({ [key]: nuevoPts });
+  renderCompetenciaActiva();
 }
 
 async function finalizarDueloConGanador(ladoGanador) {
@@ -935,7 +1227,6 @@ async function finalizarDueloConGanador(ladoGanador) {
   m.estado = 'finalizado';
   m.ganador = nombreGanador;
 
-  // Avanzar ganador a la siguiente ronda automáticamente
   const siguienteRonda = (m.ronda || 1) + 1;
   const esperandoSig = catNode.partidos.find(p => p.ronda === siguienteRonda && p.equipoBId === 'WAITING');
   if (esperandoSig) {
@@ -956,7 +1247,6 @@ async function finalizarDueloConGanador(ladoGanador) {
     });
   }
 
-  // Si es el último partido de la categoría, marcar campeón
   const pendientesReales = catNode.partidos.filter(p => p.estado === 'pendiente' && p.equipoBId !== 'WAITING');
   if (pendientesReales.length === 0 && catNode.partidos.filter(p => p.estado === 'pendiente').length === 1) {
     catNode.ganador = nombreGanador;
@@ -967,7 +1257,6 @@ async function finalizarDueloConGanador(ladoGanador) {
   renderCompetenciaActiva();
 }
 
-/* ================= DESCALIFICACIÓN CON VALIDACIÓN Y RESCATE ================= */
 async function descalificarConConfirmacion(lado) {
   if (activeMatchIndex === null) return;
   const catNode = currentStopCache.categorias[activeCatKey];
@@ -977,7 +1266,6 @@ async function descalificarConConfirmacion(lado) {
     ? `AMBOS EQUIPOS/JUGADORES (${m.equipoA} y ${m.equipoB})`
     : (lado === 'A' ? m.equipoA : m.equipoB);
 
-  // VALIDACIÓN OBLIGATORIA PARA EVITAR TOCAR POR ERROR
   const confirmado = confirm(`⚠️ ATENCIÓN — CONFIRMAR DESCALIFICACIÓN\n\n¿Estás 100% seguro de descalificar de la ronda a:\n👉 ${objetivoTexto}?\n\nPasará al listado de eliminados al fondo (solo rescatable por un Gestor).`);
   if (!confirmado) return;
 
@@ -1025,7 +1313,7 @@ async function rescatarDescalificadoGestor(catKey, dqIdx) {
   renderCompetenciaActiva();
 }
 
-/* ================= OPERACIÓN DE TRIPLES (BALONES O TIME ATTACK) ================= */
+/* ================= OPERACIÓN DE TRIPLES ================= */
 function renderVistaTriples(catNode) {
   const sbBox = document.getElementById('ctrlScoreboardTriples');
   const queueBox = document.getElementById('ctrlQueueContainer');
@@ -1034,7 +1322,6 @@ function renderVistaTriples(catNode) {
   const dqs = catNode.descalificados || [];
   const esGestor = isGestorOrAdmin(currentUserRole);
 
-  // Cierre automático de cola cuando quedan <= 4 por lanzar
   const pendientesCount = lanzadores.filter(l => l.estado === 'cola').length;
   const colaCerrada = cfg.colaCerrada || catNode.enFinalTriples || (lanzadores.length > 4 && pendientesCount <= 4);
 
@@ -1054,7 +1341,7 @@ function renderVistaTriples(catNode) {
         </div>
         ${cfg.modalidad === 'time_attack' ? `
           <div style="text-align:center;">
-            <div class="timer-digits">${mySess.segundosRestantes ?? (cfg.duracionSeg || 60)}s</div>
+            <div id="ctrlTimerDigits" class="timer-digits">${mySess.segundosRestantes ?? (cfg.duracionSeg || 60)}s</div>
             <button class="btn-primary" style="padding:0.4rem 0.8rem; margin-top:0.4rem;" onclick="toggleRelojDuelo()">${mySess.corriendo ? '⏸️ Pausar' : '▶️ Iniciar Reloj'}</button>
           </div>
         ` : `<div class="status-pill">Modalidad: ${cfg.balones || 6} Tiros sin reloj</div>`}
@@ -1083,7 +1370,7 @@ function renderVistaTriples(catNode) {
   let html = `
     <div class="panel-box">
       <h3>
-        <span>🎯 Lanzadores en Cola (${lanzadores.length})</span>
+        <span>🎯 Lanzadores en Cola (${lanzadores.length}/${cfg.cupoMax || 24})</span>
         <span class="status-pill" style="${colaCerrada ? 'color:#f87171; border-color:#ef4444; background:rgba(220,38,38,0.15);' : ''}">
           ${colaCerrada ? '🔒 Cola Cerrada (<=4 pendientes)' : '🟢 Cola Abierta'}
         </span>
@@ -1163,6 +1450,7 @@ async function sumarTripleJugador(delta) {
   const nuevoVal = Math.max(0, valActual + delta);
   await REFS.STOP_ACTUAL.child(`categorias/${activeCatKey}/puntajesTriples/${activeTriplesPlayerId}/${campo}`).set(nuevoVal);
   await REFS.LIVE_SESSIONS.child(mySessionId).update({ ptsA: nuevoVal });
+  renderCompetenciaActiva();
 }
 
 async function terminarTurnoTriples() {
@@ -1190,13 +1478,13 @@ async function pasarAFinalTriples() {
 
 /* ================= ARCHIVAR STOP Y ACTUALIZAR MEDALLAS ================= */
 async function archivarStopEnHistorial() {
-  if (!isGestorOrAdmin(currentUserRole)) return;
+  if (!canConfigureStopsAndRoles(currentUserRole)) return;
   const stop = currentStopCache;
   if (!stop.numeroStop || !stop.id) {
     alert('⚠️ Configura primero el N° de Stop y Fecha antes de archivar.');
     return;
   }
-  if (!confirm(`🏆 ¿Cerrar y archivar "${stop.numeroStop}" en el Cuadro de Honor Oficial?\nEsto otorgará las medallas a los campeones en sus perfiles.`)) return;
+  if (!confirm(`🏆 ¿Cerrar y archivar "${stop.numeroStop}" en el Cuadro de Honor Oficial?\nEsto cerrará el Stop actual y otorgará las medallas a los campeones en sus perfiles.`)) return;
 
   const chosenObj = publicPlayersCache[stop.chosen?.elegidoId] || {};
   const resumenCategorias = {};
@@ -1207,7 +1495,6 @@ async function archivarStopEnHistorial() {
       ganadorPublico: cat.ganador || 'Por definir'
     };
 
-    // Si el campeón tiene UID de comunidad, agregar medalla a su perfil
     const ganadorMatch = Object.values(publicPlayersCache).find(p => getDisplayName(p).toLowerCase() === (cat.ganador || '').toLowerCase());
     if (ganadorMatch && ganadorMatch.uid && !String(ganadorMatch.uid).startsWith('express_')) {
       const meds = ganadorMatch.medallas || [];
@@ -1226,15 +1513,17 @@ async function archivarStopEnHistorial() {
     categorias: resumenCategorias
   });
 
-  alert('🏆 ¡Stop archivado en el Cuadro de Honor y medallas entregadas!');
+  // Desactivar el Stop cerrado para que no sigan entrando inscripciones
+  await REFS.STOP_ACTUAL.child('activo').set(false);
+  alert('🏆 ¡Stop archivado en el Cuadro de Honor, medallas entregadas y Stop cerrado!');
 }
 
 async function resetearStopOperativoAdmin() {
   if (currentUserRole !== 'super_admin') return;
-  if (!confirm('⚠️ SOLO SUPER ADMIN: ¿Reiniciar por completo la mesa operativa para comenzar un nuevo Stop desde cero?')) return;
+  if (!confirm('⚠️ SOLO SUPER ADMIN: ¿Limpiar por completo la mesa operativa para comenzar un nuevo Stop desde cero?')) return;
   await REFS.LIVE_SESSIONS.remove();
   await REFS.STOP_ACTUAL.set(crearEstructuraStopVacia());
-  alert('✅ Mesa operativa lista para un nuevo Stop.');
+  alert('✅ Mesa operativa limpia y en espera de activar el próximo Stop.');
 }
 
 function abrirPantallaTV() {
