@@ -1,4 +1,4 @@
-const CACHE_NAME = 'reyes-kncha-v4.1';
+const CACHE_NAME = 'reyes-kncha-v5';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
