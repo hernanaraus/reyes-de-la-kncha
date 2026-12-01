@@ -38,7 +38,6 @@
     </div>
 
     <div class="brand-right">
-      <!-- Botones exclusivos cuando hay Staff logueado -->
       <div id="staffQuickNav" class="hidden" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
         <button class="btn-secondary" onclick="irAMesaControl()">🎛️ Mesa Control</button>
         <button class="btn-secondary" onclick="copiarLinkProyector()">📋 Link TV</button>
@@ -79,24 +78,23 @@
         </div>
 
         <div class="next-stop-cta">
-          <div style="font-family:'Oswald',sans-serif; text-transform:uppercase; font-size:1.05rem; color:#fff; letter-spacing:0.6px;">
-            🏀 Inscripciones Abiertas en Línea y en Cancha
+          <div id="nextStopCtaHeadline" style="font-family:'Oswald',sans-serif; text-transform:uppercase; font-size:1.05rem; color:#fff; letter-spacing:0.6px;">
+            🏀 Check-in Presencial en Cancha
           </div>
-          <p style="font-size:0.82rem; color:var(--text-muted); line-height:1.4;">
-            Regístrate una sola vez para todas tus categorías, arma tu equipo o súmate como refuerzo.
+          <p id="nextStopCtaDesc" style="font-size:0.82rem; color:var(--text-muted); line-height:1.4;">
+            Crea tu perfil de jugador en cualquier momento. Para competir en un Stop, valida tu presencia escaneando el QR en la cancha.
           </p>
-          <button class="btn-primary" style="width:100%; font-size:1.05rem; padding:0.85rem;" onclick="abrirModalInscripcionQR()">
-            ⚡ Inscribirme al Stop
+          <button id="btnHeroCheckinStop" class="btn-primary" style="width:100%; font-size:1.02rem; padding:0.85rem;" onclick="abrirModalInscripcionQR()">
+            📲 Check-in en Cancha (QR)
           </button>
-          <button class="btn-secondary" style="width:100%;" onclick="abrirModalAcceso('player')">
-            🏅 Ver Mis Medallas / Editar Perfil
+          <button class="btn-secondary" style="width:100%;" onclick="abrirModalCrearPerfil247()">
+            🏅 Crear Mi Perfil de Comunidad (24/7)
           </button>
         </div>
       </section>
 
       <!-- CALENDARIO DE STOPS Y RANKING DE CHOSENS -->
       <div class="dashboard-grid-2">
-        <!-- RANKING DE CHOSENS E INVITADOS ESPECIALES -->
         <div class="panel-box" style="border-color:rgba(250,204,21,0.4);">
           <h3>
             <span style="color:var(--gold-chosen);">⭐ Ranking de Chosens e Invitados Especiales</span>
@@ -122,7 +120,6 @@
           </div>
         </div>
 
-        <!-- VENTANA CALENDARIO ANUAL DE STOPS -->
         <div class="panel-box">
           <h3>
             <span>📅 Calendario Oficial <span id="calendarYearTitle">2026</span></span>
@@ -174,13 +171,12 @@
           <p style="font-size:0.86rem; color:var(--text-muted);">Estadísticas personales, medallas ganadas y datos de contacto privados</p>
         </div>
         <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
-          <button class="btn-primary" onclick="abrirModalInscripcionQR()">⚡ Inscribirme al Stop Actual</button>
+          <button id="btnProfileCheckinStop" class="btn-primary" onclick="abrirModalInscripcionQR()">📲 Check-in en Cancha (QR)</button>
           <button class="btn-secondary" onclick="navegarPortalPublico()">← Volver al Portal</button>
         </div>
       </div>
 
       <div class="dashboard-grid-2">
-        <!-- ESTADÍSTICAS Y MEDALLAS -->
         <div class="panel-box" style="border-color:rgba(250,204,21,0.45);">
           <h3>
             <span>🎖️ Medallas y Trayectoria</span>
@@ -210,11 +206,10 @@
           </div>
         </div>
 
-        <!-- EDICIÓN DE DATOS PERSONALES (PRIVADO) -->
         <div class="panel-box">
           <h3>
             <span>🔒 Mis Datos Personales y RRSS</span>
-            <span id="profileEmailVerifiedPill" class="status-pill">Verificado</span>
+            <span id="profileEmailVerifiedPill" class="status-pill">Comunidad</span>
           </h3>
           <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:0.9rem;">
             En el portal público solo se mostrará tu <strong>Apodo</strong> (o tu Nombre si no defines apodo). Tu teléfono, correo y redes sociales son privados para la organización.
@@ -259,7 +254,6 @@
 
     <!-- =================================================================
          VISTA 3: MESA DE CONTROL (GESTORES / SCORERS / ADMIN)
-         (Se alimenta completamente en app-control.js)
          ================================================================= -->
     <div id="view-staff-control" class="hidden"></div>
   </main>
@@ -282,14 +276,13 @@
       </div>
 
       <div class="modal-tabs">
-        <button id="tabBtnPlayer" class="modal-tab-btn active" onclick="cambiarTabAcceso('player')">🏀 Soy Jugador (Mi Perfil)</button>
+        <button id="tabBtnPlayer" class="modal-tab-btn active" onclick="cambiarTabAcceso('player')">🏀 Soy Jugador</button>
         <button id="tabBtnStaff" class="modal-tab-btn" onclick="cambiarTabAcceso('staff')">🎛️ Soy Staff / Scorer</button>
       </div>
 
-      <!-- PESTAÑA JUGADOR -->
       <div id="tabContentPlayer">
         <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:1rem;">
-          Ingresa con tu correo y contraseña para ver tus medallas, Stops asistidos o cambiar tu equipo antes de jugar.
+          Ingresa con tu correo y contraseña para ver tu ficha, medallas y Stops asistidos.
         </p>
         <div class="input-group">
           <label>Correo Electrónico</label>
@@ -304,11 +297,10 @@
           <button class="btn-secondary" style="width:100%;" onclick="recuperarClaveJugador()">🔑 Olvidé mi clave / Enviar enlace al correo</button>
         </div>
         <div style="margin-top:1rem; padding-top:0.85rem; border-top:1px solid rgba(255,255,255,0.1); text-align:center; font-size:0.82rem; color:var(--text-muted);">
-          ¿Aún no tienes ficha en la comunidad? <a href="#" style="color:var(--orange-main); font-weight:700;" onclick="cerrarModalAcceso(); abrirModalInscripcionQR(); return false;">Inscríbete aquí →</a>
+          ¿Aún no tienes perfil en la comunidad? <a href="#" style="color:var(--orange-main); font-weight:700;" onclick="cerrarModalAcceso(); abrirModalCrearPerfil247(); return false;">Créalo aquí 24/7 →</a>
         </div>
       </div>
 
-      <!-- PESTAÑA STAFF -->
       <div id="tabContentStaff" class="hidden">
         <p style="font-size:0.86rem; color:var(--text-muted); line-height:1.45; margin-bottom:1.1rem;">
           Acceso exclusivo para <strong>Scorers</strong>, <strong>Gestores</strong> y <strong>Administradores</strong> autorizados con cuenta Google.
@@ -323,130 +315,221 @@
   </div>
 
   <!-- =================================================================
-       MODAL 2: INSCRIPCIÓN UNIFICADA (WEB Y QR DE CANCHA)
+       MODAL 1B: CREAR PERFIL DE COMUNIDAD 24/7 (SIN INSCRIBIR A STOP)
+       ================================================================= -->
+  <div id="modalCrearPerfil247" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:540px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.8rem;">
+        <div>
+          <span style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:var(--gold-chosen);">Comunidad Oficial Streetball Chile</span>
+          <h3 style="font-family:'Anton',sans-serif; font-size:1.7rem; text-transform:uppercase; color:#fff;">🏅 Crear Mi Perfil de Jugador</h3>
+        </div>
+        <button class="btn-secondary" style="padding:0.35rem 0.7rem;" onclick="cerrarModalCrearPerfil247()">✕</button>
+      </div>
+
+      <div style="font-size:0.8rem; color:#fde047; background:rgba(250,204,21,0.1); border:1px solid rgba(250,204,21,0.3); padding:0.6rem 0.75rem; border-radius:8px; margin-bottom:1rem;">
+        ℹ️ Este registro crea tu ficha oficial en <strong>Reyes de la Kncha</strong> (24/7). Cuando llegues a un evento, solo escaneas el <strong>QR del Stop</strong> para entrar a competir sin volver a llenar tus datos.
+      </div>
+
+      <div class="form-grid">
+        <div class="input-group">
+          <label>Apodo en Cancha*</label>
+          <input type="text" id="newProfApodo" placeholder="Ej: El Mago" />
+        </div>
+        <div class="input-group">
+          <label>Nombre y Apellido*</label>
+          <input type="text" id="newProfNombre" placeholder="Ej: Matías Soto" />
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="input-group">
+          <label>Comuna*</label>
+          <input type="text" id="newProfComuna" placeholder="Ej: Quilicura" />
+        </div>
+        <div class="input-group">
+          <label>Edad*</label>
+          <input type="number" id="newProfEdad" min="6" max="80" placeholder="Ej: 19" />
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="input-group">
+          <label>Correo Electrónico*</label>
+          <input type="email" id="newProfEmail" placeholder="correo@ejemplo.com" />
+        </div>
+        <div class="input-group">
+          <label>Teléfono / WhatsApp (Privado)</label>
+          <input type="tel" id="newProfTelefono" placeholder="+56 9 ..." />
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="input-group">
+          <label>Instagram / RRSS</label>
+          <input type="text" id="newProfRRSS" placeholder="@tu_instagram" />
+        </div>
+        <div class="input-group">
+          <label>Crea una Contraseña*</label>
+          <input type="password" id="newProfPassword" placeholder="Mínimo 6 caracteres" />
+        </div>
+      </div>
+
+      <button class="btn-primary" style="width:100%; font-size:1rem; padding:0.85rem; margin-top:0.5rem;" onclick="registrarSoloPerfilComunidad()">
+        ✅ Crear Mi Ficha de Jugador
+      </button>
+    </div>
+  </div>
+
+  <!-- =================================================================
+       MODAL 2: CHECK-IN / INSCRIPCIÓN A COMPETIR EN STOP ACTIVO (QR)
        ================================================================= -->
   <div id="modalInscripcionQR" class="modal-backdrop hidden">
     <div class="modal-card" style="max-width:600px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
         <div>
-          <span style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:var(--orange-main); letter-spacing:1px;">Registro Unificado de Parada</span>
-          <h3 style="font-family:'Anton',sans-serif; font-size:1.75rem; text-transform:uppercase; color:#fff;" id="qrModalStopTitle">INSCRIPCIÓN AL STOP</h3>
+          <span style="font-size:0.74rem; font-weight:800; text-transform:uppercase; color:var(--orange-main); letter-spacing:1px;">Validación Presencial en Cancha</span>
+          <h3 style="font-family:'Anton',sans-serif; font-size:1.75rem; text-transform:uppercase; color:#fff;" id="qrModalStopTitle">CHECK-IN DEL STOP</h3>
         </div>
         <button class="btn-secondary" style="padding:0.35rem 0.7rem;" onclick="cerrarModalInscripcionQR()">✕</button>
       </div>
 
-      <!-- Selector Tipo de Inscripción -->
-      <div class="modal-tabs" style="margin-bottom:1rem;">
-        <button id="regModeComunidadBtn" class="modal-tab-btn active" onclick="cambiarModoRegistro('comunidad')">🏅 Jugador Comunidad (Elegible Chosen)</button>
-        <button id="regModeExpressBtn" class="modal-tab-btn" onclick="cambiarModoRegistro('express')">⚡ Express Solo Apodo (1 Stop)</button>
-      </div>
-
-      <div id="regModeNotice" style="font-size:0.8rem; color:#fde047; background:rgba(250,204,21,0.1); border:1px solid rgba(250,204,21,0.3); padding:0.55rem 0.75rem; border-radius:8px; margin-bottom:1rem;">
-        ⭐ Al registrarte en la comunidad acumulas asistencia para el <strong>Ranking de Chosens</strong> y medallas en tu perfil.
-      </div>
-
-      <!-- DATOS DEL JUGADOR -->
-      <div class="form-grid">
-        <div class="input-group">
-          <label>Apodo en Cancha (Visible en pantalla)*</label>
-          <input type="text" id="regApodo" placeholder="Ej: El Mago" oninput="autocompletarPorApodoONombre(this.value)" />
+      <!-- PASO PREVIO OBLIGATORIO SI NO LLEGÓ ESCANEANDO EL QR -->
+      <div id="qrValidationGateBox" class="hidden" style="background:rgba(255,77,0,0.12); border:1px solid var(--orange-main); border-radius:12px; padding:1rem; margin-bottom:1rem;">
+        <div style="font-family:'Oswald',sans-serif; font-size:1.1rem; color:#fff; text-transform:uppercase; margin-bottom:0.35rem;">
+          📲 Valida que estás en la cancha
         </div>
-        <div class="input-group" id="groupRegNombre">
-          <label>Nombre y Apellido*</label>
-          <input type="text" id="regNombre" placeholder="Ej: Matías Soto" />
+        <p style="font-size:0.82rem; color:#e2e8f0; margin-bottom:0.75rem; line-height:1.4;">
+          Para evitar que se llenen cupos desde fuera del evento, escanea el <strong>Afiche QR pegado en la cancha</strong> o escribe el <strong>Código de 4 dígitos</strong> impreso debajo del QR:
+        </p>
+        <div style="display:flex; gap:0.5rem;">
+          <input type="text" id="inputStopCheckinCode" maxlength="8" placeholder="Ej: 4829" style="flex:1; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.65rem; border-radius:8px; font-weight:800; text-transform:uppercase; letter-spacing:2px; text-align:center;" />
+          <button class="btn-primary" onclick="validarCodigoCanchaManual()">Validar Presencia</button>
         </div>
       </div>
 
-      <div id="regComunidadFields">
-        <div class="form-grid">
-          <div class="input-group">
-            <label>Comuna*</label>
-            <input type="text" id="regComuna" placeholder="Ej: Quilicura" />
+      <!-- FORMULARIO DE COMPETENCIA (SOLO SE MUESTRA TRAS VALIDAR QR/CÓDIGO) -->
+      <div id="qrValidatedFormBody" class="hidden">
+        <div style="background:rgba(34,197,94,0.14); border:1px solid rgba(34,197,94,0.45); color:#4ade80; padding:0.5rem 0.75rem; border-radius:8px; font-size:0.8rem; font-weight:800; margin-bottom:0.9rem;">
+          ✅ Presencia validada en cancha — ¡Elige tus competencias!
+        </div>
+
+        <div class="modal-tabs" style="margin-bottom:1rem;">
+          <button id="regModeComunidadBtn" class="modal-tab-btn active" onclick="cambiarModoRegistro('comunidad')">🏅 Jugador Comunidad (Elegible Chosen)</button>
+          <button id="regModeExpressBtn" class="modal-tab-btn" onclick="cambiarModoRegistro('express')">⚡ Express Solo Apodo (1 Stop)</button>
+        </div>
+
+        <div id="regModeNotice" style="font-size:0.8rem; color:#fde047; background:rgba(250,204,21,0.1); border:1px solid rgba(250,204,21,0.3); padding:0.55rem 0.75rem; border-radius:8px; margin-bottom:1rem;">
+          ⭐ Al participar con tu perfil de comunidad acumulas asistencia para el <strong>Ranking de Chosens</strong> y medallas.
+        </div>
+
+        <div id="qrAlreadyLoggedBanner" class="hidden" style="background:rgba(255,255,255,0.06); padding:0.65rem 0.85rem; border-radius:8px; margin-bottom:0.9rem; font-size:0.84rem;">
+          👋 Jugando con tu perfil: <strong id="qrLoggedPlayerLabel" style="color:var(--orange-main);"></strong>
+        </div>
+
+        <div id="qrManualIdentityFields">
+          <div class="form-grid">
+            <div class="input-group">
+              <label>Apodo en Cancha (Visible en pantalla)*</label>
+              <input type="text" id="regApodo" placeholder="Ej: El Mago" oninput="autocompletarPorApodoONombre(this.value)" />
+            </div>
+            <div class="input-group" id="groupRegNombre">
+              <label>Nombre y Apellido*</label>
+              <input type="text" id="regNombre" placeholder="Ej: Matías Soto" />
+            </div>
           </div>
-          <div class="input-group">
-            <label>Edad* (Para cruces 1v1 y Sub-14)</label>
-            <input type="number" id="regEdad" min="6" max="80" placeholder="Ej: 19" />
+
+          <div id="regComunidadFields">
+            <div class="form-grid">
+              <div class="input-group">
+                <label>Comuna*</label>
+                <input type="text" id="regComuna" placeholder="Ej: Quilicura" />
+              </div>
+              <div class="input-group">
+                <label>Edad* (Para cruces 1v1 y Sub-14)</label>
+                <input type="number" id="regEdad" min="6" max="80" placeholder="Ej: 19" />
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="input-group">
+                <label>Correo Electrónico* (Para tu perfil)</label>
+                <input type="email" id="regEmail" placeholder="correo@ejemplo.com" />
+              </div>
+              <div class="input-group">
+                <label>Teléfono / WhatsApp (Privado)</label>
+                <input type="tel" id="regTelefono" placeholder="+56 9 ..." />
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="input-group">
+                <label>Instagram / RRSS</label>
+                <input type="text" id="regRRSS" placeholder="@tu_instagram" />
+              </div>
+              <div class="input-group" id="groupRegPassword">
+                <label>Crea una Clave para tu Perfil*</label>
+                <input type="password" id="regPassword" placeholder="Mínimo 6 caracteres" />
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="form-grid">
-          <div class="input-group">
-            <label>Correo Electrónico* (Para tu perfil)</label>
-            <input type="email" id="regEmail" placeholder="correo@ejemplo.com" />
-          </div>
-          <div class="input-group">
-            <label>Teléfono / WhatsApp (Privado)</label>
-            <input type="tel" id="regTelefono" placeholder="+56 9 ..." />
+        <!-- SELECCIÓN DE COMPETENCIAS -->
+        <div style="margin-top:0.5rem;">
+          <label style="font-size:0.78rem; text-transform:uppercase; color:var(--orange-main); font-weight:800;">
+            🏀 Selecciona las Competencias de hoy:
+          </label>
+          <div class="checkbox-grid">
+            <label class="check-pill"><input type="checkbox" id="chkCatTriplesInf" value="triples_infantil" /> Triples Infantil (Sub-14)</label>
+            <label class="check-pill"><input type="checkbox" id="chkCatTriplesTC" value="triples_tc" /> Triples Todo Comp.</label>
+            <label class="check-pill"><input type="checkbox" id="chkCat1v1" value="1v1" /> 1 VS 1</label>
+            <label class="check-pill"><input type="checkbox" id="chkCat3v3" value="3v3" onchange="toggleOpcionesEquipoQR()" /> 3 VS 3</label>
+            <label class="check-pill"><input type="checkbox" id="chkCat5v5" value="5v5" onchange="toggleOpcionesEquipoQR()" /> 5 VS 5</label>
           </div>
         </div>
 
-        <div class="form-grid">
-          <div class="input-group">
-            <label>Instagram / RRSS (Para contacto premios fin de año)</label>
-            <input type="text" id="regRRSS" placeholder="@tu_instagram" />
+        <!-- OPCIONES DE EQUIPO PARA 3V3 Y/O 5V5 -->
+        <div id="qrTeamOptionsBox" class="hidden" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,77,0,0.4); border-radius:12px; padding:1rem; margin-bottom:1rem;">
+          <div style="font-family:'Oswald',sans-serif; text-transform:uppercase; font-size:1rem; color:var(--orange-main); margin-bottom:0.65rem;">
+            👥 Configuración de Equipo (3v3 / 5v5)
           </div>
-          <div class="input-group" id="groupRegPassword">
-            <label>Crea una Clave para tu Perfil*</label>
-            <input type="password" id="regPassword" placeholder="Mínimo 6 caracteres" />
+
+          <div id="qrTeam3v3Block" class="hidden" style="margin-bottom:0.85rem; padding-bottom:0.85rem; border-bottom:1px solid rgba(255,255,255,0.1);">
+            <div style="font-size:0.82rem; font-weight:800; margin-bottom:0.4rem;">Modalidad 3 VS 3:</div>
+            <select id="selTeamMode3v3" onchange="actualizarInputsEquipo('3v3')" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px; margin-bottom:0.5rem;">
+              <option value="create">Crear un equipo nuevo en 3v3</option>
+              <option value="join">Unirme a un equipo existente en 3v3</option>
+              <option value="auto">Sumarme automáticamente como refuerzo</option>
+            </select>
+            <input type="text" id="inputNewTeam3v3" placeholder="Nombre de tu nuevo equipo 3v3" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px;" />
+            <select id="selectExistingTeam3v3" class="hidden" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px;"></select>
+          </div>
+
+          <div id="qrTeam5v5Block" class="hidden">
+            <div style="font-size:0.82rem; font-weight:800; margin-bottom:0.4rem;">Modalidad 5 VS 5:</div>
+            <select id="selTeamMode5v5" onchange="actualizarInputsEquipo('5v5')" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px; margin-bottom:0.5rem;">
+              <option value="create">Crear un equipo nuevo en 5v5</option>
+              <option value="join">Unirme a un equipo existente en 5v5</option>
+              <option value="auto">Sumarme automáticamente como refuerzo</option>
+            </select>
+            <input type="text" id="inputNewTeam5v5" placeholder="Nombre de tu nuevo equipo 5v5" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px;" />
+            <select id="selectExistingTeam5v5" class="hidden" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px;"></select>
           </div>
         </div>
+
+        <button class="btn-primary" style="width:100%; font-size:1.05rem; padding:0.85rem;" onclick="procesarInscripcionUnificada()">
+          ✅ Confirmar Check-in y Entrar a Competir
+        </button>
       </div>
-
-      <!-- SELECCIÓN DE COMPETENCIAS -->
-      <div style="margin-top:0.5rem;">
-        <label style="font-size:0.78rem; text-transform:uppercase; color:var(--orange-main); font-weight:800;">
-          🏀 Selecciona las Competencias en las que participarás:
-        </label>
-        <div class="checkbox-grid">
-          <label class="check-pill"><input type="checkbox" id="chkCatTriplesInf" value="triples_infantil" /> Triples Infantil (Sub-14)</label>
-          <label class="check-pill"><input type="checkbox" id="chkCatTriplesTC" value="triples_tc" /> Triples Todo Comp.</label>
-          <label class="check-pill"><input type="checkbox" id="chkCat1v1" value="1v1" /> 1 VS 1</label>
-          <label class="check-pill"><input type="checkbox" id="chkCat3v3" value="3v3" onchange="toggleOpcionesEquipoQR()" /> 3 VS 3</label>
-          <label class="check-pill"><input type="checkbox" id="chkCat5v5" value="5v5" onchange="toggleOpcionesEquipoQR()" /> 5 VS 5</label>
-        </div>
-      </div>
-
-      <!-- OPCIONES DE EQUIPO PARA 3V3 Y/O 5V5 -->
-      <div id="qrTeamOptionsBox" class="hidden" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,77,0,0.4); border-radius:12px; padding:1rem; margin-bottom:1rem;">
-        <div style="font-family:'Oswald',sans-serif; text-transform:uppercase; font-size:1rem; color:var(--orange-main); margin-bottom:0.65rem;">
-          👥 Configuración de Equipo (3v3 / 5v5)
-        </div>
-
-        <!-- Bloque 3v3 -->
-        <div id="qrTeam3v3Block" class="hidden" style="margin-bottom:0.85rem; padding-bottom:0.85rem; border-bottom:1px solid rgba(255,255,255,0.1);">
-          <div style="font-size:0.82rem; font-weight:800; margin-bottom:0.4rem;">Modalidad 3 VS 3:</div>
-          <select id="selTeamMode3v3" onchange="actualizarInputsEquipo('3v3')" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px; margin-bottom:0.5rem;">
-            <option value="create">Crear un equipo nuevo en 3v3</option>
-            <option value="join">Unirme a un equipo existente en 3v3</option>
-            <option value="auto">Sumarme automáticamente como refuerzo</option>
-          </select>
-          <input type="text" id="inputNewTeam3v3" placeholder="Nombre de tu nuevo equipo 3v3" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px;" />
-          <select id="selectExistingTeam3v3" class="hidden" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px;"></select>
-        </div>
-
-        <!-- Bloque 5v5 -->
-        <div id="qrTeam5v5Block" class="hidden">
-          <div style="font-size:0.82rem; font-weight:800; margin-bottom:0.4rem;">Modalidad 5 VS 5:</div>
-          <select id="selTeamMode5v5" onchange="actualizarInputsEquipo('5v5')" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px; margin-bottom:0.5rem;">
-            <option value="create">Crear un equipo nuevo en 5v5</option>
-            <option value="join">Unirme a un equipo existente en 5v5</option>
-            <option value="auto">Sumarme automáticamente como refuerzo</option>
-          </select>
-          <input type="text" id="inputNewTeam5v5" placeholder="Nombre de tu nuevo equipo 5v5" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px;" />
-          <select id="selectExistingTeam5v5" class="hidden" style="width:100%; background:#09090b; color:#fff; border:1px solid rgba(255,255,255,0.25); padding:0.55rem; border-radius:8px;"></select>
-        </div>
-      </div>
-
-      <button class="btn-primary" style="width:100%; font-size:1.05rem; padding:0.85rem;" onclick="procesarInscripcionUnificada()">
-        ✅ Confirmar Inscripción en el Stop
-      </button>
     </div>
   </div>
 
-  <!-- Firebase SDK (Compat v10) -->
+  <!-- Firebase SDK + Generador QR -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <!-- Módulos de la Aplicación -->
   <script src="firebase-core.js"></script>
